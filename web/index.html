@@ -116,7 +116,7 @@
   .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); display: block; }
   .chip.ready i { background: var(--text-3); } .chip.working i { background: var(--amber); animation: lamp 2s var(--ease) infinite; }
   .chip.waiting i, .chip.control i { background: transparent; box-shadow: inset 0 0 0 2px var(--amber); } .chip.sleeping i { background: transparent; box-shadow: inset 0 0 0 1px var(--text-3); }
-  .chip.off i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); } .chip.waking i { background: var(--amber); animation: lamp 2s var(--ease) infinite; }
+  .chip.off i, .chip.none i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); } .chip.waking i { background: var(--amber); animation: lamp 2s var(--ease) infinite; }
 
   .toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); background: var(--ink-3); color: var(--text); border: 1px solid var(--bad); padding: 12px 16px; border-radius: 10px; z-index: 100; font-size: 13px; max-width: 90vw; box-shadow: 0 12px 32px #000a; }
   dialog { background: var(--ink-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 14px; padding: 24px; width: min(440px, 92vw); box-shadow: 0 24px 64px #000b; }
@@ -255,6 +255,9 @@
   .feed { flex: 1; overflow-y: auto; padding: 24px max(20px, calc((100% - 720px) / 2)) 8px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
   .needs { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--amber); border-radius: 12px; background: color-mix(in srgb, var(--amber) 9%, var(--ink-1)); }
   .needs[hidden] { display: none; }
+  .sysbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--ink-2); font-size: 13px; color: var(--text-2); }
+  .sysbar[hidden] { display: none; } .sysbar.warn { border-color: var(--bad); } .sysbar button { font-size: 13px; padding: 6px 12px; }
+  .card .sending, .needs .sending { font-size: 13px; color: var(--text-3); }
   .card.flash { animation: cardflash 1.4s ease-out; }
   @keyframes cardflash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--amber) 70%, transparent); } 30% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--amber) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
   @media (prefers-reduced-motion: reduce) { .card.flash { animation: none; outline: 2px solid var(--amber); } }
@@ -523,6 +526,7 @@
     </header>
     <div class="feed" id="feed" aria-live="polite"></div>
     <div class="composer" id="composer">
+      <div class="sysbar" id="sysBar" role="status" hidden></div>
       <div class="needs" id="needs" role="region" aria-label="Waiting for you" hidden></div>
       <div class="chips" id="chips" hidden aria-label="Pictures to send"></div>
       <div class="attmenu" id="attMenu" role="menu" aria-label="Attach" hidden>
@@ -584,6 +588,8 @@ async function api(path, body, method) {
   return r.json();
 }
 const tq = () => token ? "token=" + encodeURIComponent(token) : "";
+// Enter that really means "submit": not the Enter that confirms a Japanese, Chinese or Korean input-method conversion.
+const isEnter = (e) => e.key === "Enter" && !e.isComposing && e.keyCode !== 229;
 
 // Native alert/confirm/prompt are blocked in some embedded browsers, so errors and confirmations use these.
 function toast(msg) {
@@ -711,7 +717,7 @@ function editable(node, o) {
       if (node.classList.contains("editing")) return;
       if (typeof renderHeader === "function") renderHeader();
     };
-    box.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); finish(false); } else if (e.key === "Enter" && (!o.multiline || e.metaKey || e.ctrlKey)) { e.preventDefault(); finish(true); } };
+    box.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); finish(false); } else if (isEnter(e) && (!o.multiline || e.metaKey || e.ctrlKey)) { e.preventDefault(); finish(true); } };
     box.onblur = () => finish(true);
   };
   node.onclick = start; node.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " " || e.key === "F2") && e.target === node) { e.preventDefault(); start(); } };
@@ -787,13 +793,48 @@ $("panelClose").onclick = () => { if (narrow()) closePanel(); else { collapse(tr
 window.addEventListener("resize", syncPanelBtn); syncPanelBtn();
 
 async function selectBot(id) {
-  if (S.es) S.es.close();
+  if (S.es) { S.es.close(); S.es = null; } clearTimeout(S.retry);
   const st = await api(`/api/bots/${id}/state`);
   S.bot = st.bot; markSeen(id, Math.max(0, ...st.messages.map(m => m.id))); S.msgs = new Map(st.messages.map(m => [m.id, m])); S.thinking = false; S.mobile = st.mobile;
   S.older = st.messages.length >= 200;  // a full page: there may be earlier messages to load
   renderBots(); renderHeader(); renderFeed(true); renderTab(); renderChips(); renderBench();
-  S.es = new EventSource(`/api/bots/${id}/events?after=${st.last_seq}` + (token ? "&" + tq() : ""));
-  S.es.onmessage = (e) => onEvent(JSON.parse(e.data));
+  openStream(id, st.last_seq);
+}
+// The live event stream. The browser's own retry would resume from the event number the page started with, and a restarted server counts from 0 again,
+// so every new event would be skipped in silence: on any drop, close it, say so, and reload this chat's state before listening again.
+S.offline = false; S.fails = 0;
+function openStream(id, after) {
+  const es = new EventSource(`/api/bots/${id}/events?after=${after}` + (token ? "&" + tq() : ""));
+  S.es = es;
+  es.onopen = () => { if (S.es !== es) return; S.fails = 0; if (S.offline) { S.offline = false; renderSys(); } };
+  es.onmessage = (e) => onEvent(JSON.parse(e.data));
+  es.onerror = () => {
+    if (S.es !== es) return;
+    es.close(); S.es = null; S.offline = true; renderSys();
+    clearTimeout(S.retry); S.retry = setTimeout(() => resync(id), Math.min(15000, 1000 * 2 ** S.fails++));
+  };
+}
+async function resync(id) {
+  if (!S.bot || S.bot.id !== id || S.es) return;
+  let st;
+  try { st = await api(`/api/bots/${id}/state`); } catch { S.retry = setTimeout(() => resync(id), Math.min(15000, 1000 * 2 ** S.fails++)); return; }
+  if (!S.bot || S.bot.id !== id || S.es) return;  // the owner switched chats meanwhile
+  const keepOlder = [...S.msgs.values()].filter(m => m.id < Math.min(...st.messages.map(x => x.id), Infinity));
+  S.msgs = new Map([...keepOlder, ...st.messages].map(m => [m.id, m])); S.mobile = st.mobile; S.thinking = false;
+  S.offline = false; renderSys(); renderFeed(); renderTab(); loadBots();
+  openStream(id, st.last_seq);
+}
+// One line above the message box for what blocks the whole chat: the connection is down, or there is no model key yet.
+S.keyMissing = false;
+document.addEventListener("setupstate", (e) => { const miss = !!(e.detail && e.detail.key && !e.detail.key.set); if (miss !== S.keyMissing) { S.keyMissing = miss; renderSys(); } });
+function renderSys() {
+  const bar = $("sysBar"); if (!bar) return;
+  if (S.offline) { bar.className = "sysbar warn"; bar.replaceChildren(el("span", "", "Connection to the app lost. Reconnecting…")); bar.hidden = false; return; }
+  if (S.keyMissing) {
+    const go = el("button", "primary", "Open Setup"); go.type = "button"; go.onclick = () => window.openSetupDialog && window.openSetupDialog();
+    bar.className = "sysbar warn"; bar.replaceChildren(el("span", "", "Chat needs a model API key before it can answer."), go); bar.hidden = false; return;
+  }
+  bar.hidden = true; bar.replaceChildren();
 }
 async function loadEarlier() {
   const id = S.bot.id, first = Math.min(...S.msgs.keys()), feed = $("feed"), keep = feed.scrollHeight - feed.scrollTop;
@@ -926,49 +967,62 @@ function aiImageCard(m) {
   c.append(img, cap, det, links);
   return c;
 }
+// The feed is updated in place: a message whose content did not change keeps its DOM nodes, so focus on a button, an opened note, a half-typed answer
+// and the screen reader's place all survive the status update a phone task posts every step. Only new or changed messages are built (and announced).
+const feedCache = new Map();  // message id -> { sig, nodes }
+function msgSig(m) {
+  const extra = m.kind === "status" ? laneLabel(m.meta && m.meta.job_id) : m.kind === "action_item" && m.meta ? (S.answering.has(m.meta.item_id) ? "sending" : "") : "";
+  return JSON.stringify(m) + "|" + extra;
+}
+function msgNodes(m) {
+  const out = [];
+  if (m.kind === "status") out.push(statusLine(m));
+  else if (m.kind === "action_item") out.push(card(m));
+  else if (m.kind === "bot_note") { const d = el("details", "botnote"), sm = el("summary", "", m.content.split("\n")[0]); d.append(sm, el("div", "full", m.content)); out.push(d); }
+  else if (m.kind === "report") out.push(reportCard(m));
+  else if (m.kind === "image") out.push(aiImageCard(m));
+  else if (m.kind === "alert") {
+    const c = el("div", "alertcard"), body = el("div"); body.append(el("b", "", "Needs attention"), el("div", "", m.content));
+    if (m.meta && m.meta.bot_id) { const go = el("button", "", "Open " + (m.meta.bot || "bot")); go.onclick = () => selectBot(m.meta.bot_id); body.append(go); }
+    c.append(body); out.push(c);
+  }
+  else {
+    const atts = ((m.meta && m.meta.attachments) || []).filter(a => a.kind !== "apk"), apks = ((m.meta && m.meta.attachments) || []).filter(a => a.kind === "apk");
+    for (const a of apks) out.push(el("div", "apkbubble", "APK \u00b7 " + (a.name || "app.apk") + " (" + (a.bytes / 1048576).toFixed(1) + " MB)"));
+    if (atts.length) {
+      const row = el("div", "pics");
+      for (const a of atts) {
+        const img = el("img"); img.src = `/api/attachments/${a.id}/file` + (token ? "?" + tq() : ""); img.alt = "Picture you sent"; img.loading = "lazy"; img.width = 132; img.height = 132;
+        img.onclick = () => { $("lbImg").src = img.src; $("lightbox").classList.add("on"); }; row.append(img);
+      }
+      out.push(row);
+    }
+    if (!((atts.length && m.content === PIC_ONLY) || (apks.length && m.content.startsWith("APK: ")))) out.push(m.role === "assistant" ? richText(el("div", "msg assistant"), m.content) : linkified(el("div", "msg " + m.role), m.content));
+    if (m.meta && m.meta.sensitive) out.push(el("div", "hint", "Hidden before sending: " + m.meta.sensitive.join(", ") + "."));
+  }
+  return out;
+}
 function renderFeed(jump) {
   const feed = $("feed"), nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140;
   const a = document.activeElement, focusKey = a && a.dataset ? a.dataset.draft : null, caret = focusKey ? [a.selectionStart, a.selectionEnd] : null;
-  feed.replaceChildren();
-  const list = [...S.msgs.values()].sort((a, b) => a.id - b.id);
-  if (!list.length) {
-    feed.append(emptyState());
-  }
-  if (S.older && list.length) { const more = el("button", "ghost earlier", "Show earlier messages"); more.onclick = loadEarlier; feed.append(more); }
+  const list = [...S.msgs.values()].sort((a, b) => a.id - b.id), want = [], live = new Set();
+  if (!list.length) want.push(emptyState());
+  if (S.older && list.length) { if (!S.earlierBtn) { S.earlierBtn = el("button", "ghost earlier", "Show earlier messages"); S.earlierBtn.onclick = loadEarlier; } want.push(S.earlierBtn); }
   for (const m of list) {
-    if (m.kind === "status") feed.append(statusLine(m));
-    else if (m.kind === "action_item") feed.append(card(m));
-    else if (m.kind === "bot_note") { const d = el("details", "botnote"), sm = el("summary", "", m.content.split("\n")[0]); d.append(sm, el("div", "full", m.content)); feed.append(d); }
-    else if (m.kind === "report") feed.append(reportCard(m));
-    else if (m.kind === "image") feed.append(aiImageCard(m));
-    else if (m.kind === "alert") {
-      const c = el("div", "alertcard"), body = el("div"); body.append(el("b", "", "Needs attention"), el("div", "", m.content));
-      if (m.meta && m.meta.bot_id) { const go = el("button", "", "Open " + (m.meta.bot || "bot")); go.onclick = () => selectBot(m.meta.bot_id); body.append(go); }
-      c.append(body); feed.append(c);
-    }
-    else {
-      const atts = ((m.meta && m.meta.attachments) || []).filter(a => a.kind !== "apk"), apks = ((m.meta && m.meta.attachments) || []).filter(a => a.kind === "apk");
-      for (const a of apks) feed.append(el("div", "apkbubble", "APK \u00b7 " + (a.name || "app.apk") + " (" + (a.bytes / 1048576).toFixed(1) + " MB)"));
-      if (atts.length) {
-        const row = el("div", "pics");
-        for (const a of atts) {
-          const img = el("img"); img.src = `/api/attachments/${a.id}/file` + (token ? "?" + tq() : ""); img.alt = "Picture you sent"; img.loading = "lazy"; img.width = 132; img.height = 132;
-          img.onclick = () => { $("lbImg").src = img.src; $("lightbox").classList.add("on"); }; row.append(img);
-        }
-        feed.append(row);
-      }
-      if (!((atts.length && m.content === PIC_ONLY) || (apks.length && m.content.startsWith("APK: ")))) feed.append(m.role === "assistant" ? richText(el("div", "msg assistant"), m.content) : linkified(el("div", "msg " + m.role), m.content));
-      if (m.meta && m.meta.sensitive) {
-        const h = el("div", "hint", "Hidden before sending: " + m.meta.sensitive.join(", ") + ".");
-        feed.append(h);
-      }
-    }
+    const sig = msgSig(m); let hit = feedCache.get(m.id);
+    if (!hit || hit.sig !== sig) { hit = { sig, nodes: msgNodes(m) }; feedCache.set(m.id, hit); }
+    live.add(m.id); want.push(...hit.nodes);
   }
-  $("text").placeholder = S.thinking || list.some(m => m.kind === "status") ? "Working. Type to add or change something" : "Ask, or hand it a task";
-  if (S.thinking && !list.some(m => m.kind === "status")) { const s = el("div", "status"); s.append(dots(), el("span", "", "Thinking")); feed.append(s); }
+  for (const id of [...feedCache.keys()]) if (!live.has(id)) feedCache.delete(id);
+  const working = list.some(m => m.kind === "status");
+  $("text").placeholder = S.thinking || working ? "Working. Type to add or change something" : "Ask, or hand it a task";
+  if (S.thinking && !working) { if (!S.thinkingNode) { S.thinkingNode = el("div", "status"); S.thinkingNode.append(dots(), el("span", "", "Thinking")); } want.push(S.thinkingNode); }
+  let cur = feed.firstChild;  // move only what changed: nodes already in the right place are never detached
+  for (const n of want) { if (n === cur) { cur = cur.nextSibling; continue; } feed.insertBefore(n, cur); }
+  while (cur) { const next = cur.nextSibling; cur.remove(); cur = next; }
   if (jump || nearBottom) feed.scrollTop = feed.scrollHeight;
   renderNeeds();
-  if (focusKey) { const i = [...feed.querySelectorAll("[data-draft]")].find(x => x.dataset.draft === focusKey); if (i) { i.focus({ preventScroll: true }); try { i.setSelectionRange(...caret); } catch {} } }
+  if (focusKey && document.activeElement !== a) { const i = [...feed.querySelectorAll("[data-draft]")].find(x => x.dataset.draft === focusKey); if (i) { i.focus({ preventScroll: true }); try { i.setSelectionRange(...caret); } catch {} } }
 }
 // First-run and empty chats: say what this bot is for and offer real things to try, one click each.
 const TRY = {
@@ -1014,6 +1068,16 @@ function relayBlock(meta, send) {
   }
   return box;
 }
+// Every card answer goes through here: the card shows "Sending" and its buttons stay disabled until the server's update arrives, so a second click
+// (or Approve then Decline) cannot send a second answer. "already answered" just means the card was answered elsewhere: no error for that.
+S.answering = new Set();
+function answerItem(itemId, body) {
+  if (S.answering.has(itemId)) return Promise.resolve(null);
+  S.answering.add(itemId); renderFeed();
+  return api(`/api/items/${itemId}/answer`, body).then(
+    (r) => { setTimeout(() => { if (S.answering.delete(itemId)) renderFeed(); }, 8000); return r; },  // the card's own update normally arrives first
+    (e) => { S.answering.delete(itemId); renderFeed(); if (!/already answered|no longer waiting|unknown item/i.test(e.message)) toast(e.message); return null; });
+}
 const KIND = { confirm: "Needs your approval", choice: "Your choice", text: "Quick question", handoff: "Your turn on the phone", otp: "One-time code", secret: "Secure input" };
 // The first card that needs an answer stays pinned above the composer with its quick buttons, wherever the chat is scrolled.
 function renderNeeds() {
@@ -1021,7 +1085,7 @@ function renderNeeds() {
   const open = [...S.msgs.values()].filter(m => m.kind === "action_item" && m.meta && m.meta.status === "open").sort((a, b) => a.id - b.id);
   if (!open.length) { if (!bar.hidden) { bar.hidden = true; bar.replaceChildren(); } return; }
   const m = open[0], meta = m.meta, q = String(meta.question || "").replace(/\s+/g, " ").trim().slice(0, 220);
-  const send = (body) => api(`/api/items/${meta.item_id}/answer`, body).catch(e => toast(e.message));
+  const send = (body) => answerItem(meta.item_id, body), busy = S.answering.has(meta.item_id);
   const where = el("button", "ghost", "Show"); where.onclick = () => {
     const c = $("feed").querySelector(`[data-mid="${m.id}"]`); if (!c) return;
     c.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -1035,6 +1099,7 @@ function renderNeeds() {
     for (const o of meta.options) { const b = el("button", "", o); b.onclick = () => send({ choice: o }); acts.append(b); }
     acts.append(where);
   } else { where.className = "primary"; where.textContent = "Answer"; acts.append(where); }  // a code, a secret, a typed answer or a hand-over is done on the card itself
+  if (busy) { for (const b of acts.querySelectorAll("button")) if (b !== where) b.disabled = true; acts.prepend(el("span", "sending", "Sending…")); }
   const text = el("div", "nq"); text.append(el("b", "", "Waiting for you "), document.createTextNode(q + (open.length > 1 ? `  (+${open.length - 1} more)` : "")));
   bar.hidden = false; bar.replaceChildren(text, acts);
 }
@@ -1044,7 +1109,7 @@ function card(m) {
   c.dataset.mid = m.id;
   c.append(el("div", "k", open ? KIND[meta.kind] || "Action needed" : meta.status === "answered" ? "Answered" : meta.status === "expired" ? "Expired: no answer in time, the task was stopped" : "No longer needed"), el("div", "q", m.content));
   if (!open) { if (meta.status === "answered" && meta.answer) c.append(el("div", "ans", meta.answer)); return c; }
-  const send = (body) => api(`/api/items/${meta.item_id}/answer`, body).catch(e => toast(e.message));
+  const send = (body) => answerItem(meta.item_id, body);
   const row = el("div", "row");
   if (meta.kind === "confirm") {
     const y = el("button", "primary", "Approve"), n = el("button", "danger", "Decline"); y.onclick = () => send({ approved: true }); n.onclick = () => send({ approved: false }); row.append(y, n);
@@ -1052,7 +1117,7 @@ function card(m) {
     for (const o of meta.options) { const b = el("button", "", o); b.onclick = () => send({ choice: o }); row.append(b); }
   } else if (meta.kind === "text") {
     const i = draft(el("input"), meta.item_id + ":text"); i.placeholder = "Your answer"; i.setAttribute("aria-label", "Your answer"); const b = el("button", "primary", "Send");
-    const go = () => { if (!i.value.trim()) return; const v = i.value.trim(); S.drafts.delete(meta.item_id + ":text"); send({ value: v }); }; b.onclick = go; i.onkeydown = (e) => { if (e.key === "Enter") go(); }; row.append(i, b);
+    const go = () => { if (!i.value.trim()) return; const v = i.value.trim(); S.drafts.delete(meta.item_id + ":text"); send({ value: v }); }; b.onclick = go; i.onkeydown = (e) => { if (isEnter(e)) go(); }; row.append(i, b);
   } else if (meta.kind === "handoff") {
     c.append(el("div", "ans", "Use the live phone view. Type passwords yourself; the agent never sees them. Press Done, or just stop touching the phone for a few seconds and I will notice."));
     const b = el("button", "primary", "Take control"); b.onclick = () => openOverlay({ control: true, handoff: meta.item_id }); row.append(b);
@@ -1060,23 +1125,24 @@ function card(m) {
     const nm = draft(el("input"), meta.item_id + ":name"), v = draft(el("input"), meta.item_id + ":value"), b = el("button", "primary", "Save securely"), d = el("button", "danger", "Decline");
     nm.placeholder = "Name, e.g. netflix password"; nm.maxLength = 60; nm.setAttribute("aria-label", "Name");
     v.type = "password"; v.autocomplete = "off"; v.placeholder = "Value"; v.setAttribute("aria-label", "Secret value");
-    const go = () => { if (!v.value || (!meta.label && !nm.value.trim())) return; const body = { secret: v.value, label: nm.value.trim() }; v.value = ""; S.drafts.delete(meta.item_id + ":value"); S.drafts.delete(meta.item_id + ":name"); v.disabled = b.disabled = true; send(body).finally(() => { v.disabled = b.disabled = false; }); };
-    b.onclick = go; d.onclick = () => send({ approved: false }); v.onkeydown = (e) => { if (e.key === "Enter") go(); };
+    const go = () => { if (!v.value || (!meta.label && !nm.value.trim())) return; const body = { secret: v.value, label: nm.value.trim() }; v.value = ""; S.drafts.delete(meta.item_id + ":value"); S.drafts.delete(meta.item_id + ":name"); send(body); };
+    b.onclick = go; d.onclick = () => send({ approved: false }); v.onkeydown = (e) => { if (isEnter(e)) go(); };
     if (!meta.label) row.append(nm); row.append(v, b, d);
   } else {
     const i = draft(el("input"), meta.item_id + ":code"); i.inputMode = "numeric"; i.maxLength = 8; i.placeholder = "Code"; i.autocomplete = "one-time-code"; i.setAttribute("aria-label", "One-time code");
     const b = el("button", "primary", "Send code"), d = el("button", "danger", "Decline");
     const go = () => /^\d{4,8}$/.test(i.value.trim()) ? send({ code: i.value.trim() }) : toast("Enter the 4 to 8 digit code");
-    b.onclick = go; d.onclick = () => send({ approved: false }); i.onkeydown = (e) => { if (e.key === "Enter") go(); }; row.append(i, b, d);
+    b.onclick = go; d.onclick = () => send({ approved: false }); i.onkeydown = (e) => { if (isEnter(e)) go(); }; row.append(i, b, d);
     if (meta.relay) { c.append(relayBlock(meta, send)); if (meta.relay.state === "found") c.append(el("div", "or", "Or type it")); }
   }
+  if (S.answering.has(meta.item_id)) { for (const x of c.querySelectorAll("button, input")) x.disabled = true; for (const x of row.querySelectorAll("button, input")) x.disabled = true; row.append(el("span", "sending", "Sending…")); }
   c.append(row); return c;
 }
 
 // ---------- composer ----------
 const ta = $("text");
 ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; });
-ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
+ta.addEventListener("keydown", (e) => { if (isEnter(e) && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = ta.value.trim(), ready = S.bot ? picks().filter(p => p.status === "ready") : [];
@@ -1272,7 +1338,7 @@ mic.onclick = toggleMic;
 // ---------- right panel ----------
 const setTab = (name) => { S.tab = name; document.querySelectorAll(".tabs button").forEach(x => { const on = x.dataset.tab === name; x.classList.toggle("on", on); x.setAttribute("aria-selected", on ? "true" : "false"); }); renderTab(); };
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
-const STATE_TEXT = { ready: "Ready", working: "Working", waiting: "Waiting for you", control: "You're in control", sleeping: "Asleep", off: "Off", waking: "Waking up" };
+const STATE_TEXT = { ready: "Ready", working: "Working", waiting: "Waiting for you", control: "You're in control", sleeping: "Asleep", off: "Off", waking: "Waking up", none: "No phone yet" };
 const power = () => (S.mobile.phone && S.mobile.phone.power) || "on";
 const effState = () => power() === "on" ? S.mobile.state : power();
 const ICONS = { sleeping: '<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>', off: '<path d="M12 3v8M6.5 6.8a8 8 0 1011 0"/>', waking: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>' };
@@ -1288,6 +1354,9 @@ function phoneCard() {
     c.append(el("div", "ttl", p.detail || "Waking the phone…"));
     const bar = el("div", "prog" + (p.expected ? "" : " ind")), fill = el("b"); if (p.expected) fill.style.width = Math.min(95, Math.round((p.elapsed || 0) / p.expected * 100)) + "%"; bar.append(fill); c.append(bar);
     c.append(el("div", "sub", p.expected && p.expected > 5 ? `${p.elapsed || 0}s of about ${p.expected}s` : "Just a moment"));
+  } else if (p.power === "none") {  // no emulator on this computer and no phone attached: say how to get one, never "ready"
+    c.append(el("div", "ttl", "No phone yet"), el("div", "sub", "Chat works without one. For phone tasks, set up the Android emulator in Setup, or connect your own Android phone below."));
+    const su = el("button", "primary", "Open Setup"); su.onclick = () => window.openSetupDialog ? window.openSetupDialog() : toast("Setup did not load: reload the page."); c.append(su);
   } else if ((p.detail || "").startsWith("adb cannot")) {  // an extra adb phone: nothing to start, it is simply not reachable
     c.append(el("div", "ttl", "The phone is not connected"), el("div", "sub", "It cannot be reached. Check that it is connected and switched on, and it appears here by itself."));
   } else {
@@ -1430,7 +1499,7 @@ async function pollMobile() {
   try { S.mobile = await api(phoneUrl("/api/mobile/state")); } catch { return; }
   applyOrientation(S.mobile.orientation === "landscape");
   const eff = effState(), chip = $("stateChip"); if (chip) { chip.className = "chip " + eff; chip.lastChild.textContent = STATE_TEXT[eff] || eff; }
-  $("phoneChip").className = "chip " + eff; $("who").className = "who " + eff; $("phoneChip").lastChild.textContent = ({ ready: "Phone ready", working: "Phone working", waiting: "Needs you", control: "You're in control", sleeping: "Phone asleep", off: "Phone off", waking: "Phone starting" })[eff] || "Phone";
+  $("phoneChip").className = "chip " + eff; $("who").className = "who " + eff; $("phoneChip").lastChild.textContent = ({ ready: "Phone ready", working: "Phone working", waiting: "Needs you", control: "You're in control", sleeping: "Phone asleep", off: "Phone off", waking: "Phone starting", none: "No phone yet" })[eff] || "Phone";
   if (S.tab === "mobile" && (S.shownPower !== power() || power() === "waking")) renderTab();  // asleep, starting and ready look different
   else { const old = $("sleepNote"); if (old) old.replaceWith(sleepNote()); }
   syncOverlayPower();
@@ -1508,7 +1577,7 @@ function renderBar() {
       ib("rotate", "Rotate screen", () => api(phoneUrl("/api/device/rotate"), { orientation: S.landscape ? "portrait" : "landscape" }).then(burst).catch((e) => toast(e.message))));
     scroll.append(ib("up", "Scroll up", sw("down")), ib("down", "Scroll down", sw("up")));  // "up" shows content above: the finger moves down
     const i = el("input"); i.placeholder = "Type here and press Enter"; i.setAttribute("aria-label", "Type on the phone"); i.autocomplete = "off";
-    i.onkeydown = (e) => { if (e.key === "Enter" && i.value) { api(phoneUrl("/api/device/type"), { text: i.value }).then(() => { i.value = ""; burst(); }).catch(err => toast(err.message)); } };
+    i.onkeydown = (e) => { if (isEnter(e) && i.value) { api(phoneUrl("/api/device/type"), { text: i.value }).then(() => { i.value = ""; burst(); }).catch(err => toast(err.message)); } };
     const done = el("button", "go stop", "I'm done"); done.onclick = () => releaseControl(true);
     bar.append(status("You're in control", "live"), nav, scroll, i, done);
   } else {
@@ -1613,7 +1682,7 @@ function benchPhones() {
   for (const b of S.bots) if (b.kind === "phone") out.push({ key: "phone:" + b.phone_id, name: b.name, lane: b.name.toLowerCase(), kind: "real", bot: b });
   return out;
 }
-const LAMP_TEXT = { ready: "idle", working: "working", waiting: "waiting for you", control: "you're in control", sleeping: "asleep", off: "off", waking: "waking up" };
+const LAMP_TEXT = { ready: "idle", working: "working", waiting: "waiting for you", control: "you're in control", sleeping: "asleep", off: "off", waking: "waking up", none: "no phone yet" };
 function viewOf(d) {
   const p = d.p, st = d.state;
   if (p.kind === "real") {
@@ -1622,7 +1691,7 @@ function viewOf(d) {
   }
   if (!st) return { power: "off", lamp: "off", label: "checking", job: "" };
   const power = (st.phone && st.phone.power) || "on", eff = power === "on" ? st.state : power;
-  return { power, lamp: eff === "working" ? "on" : eff === "waiting" || eff === "control" ? "wait" : eff === "waking" ? "on" : eff === "sleeping" ? "asleep" : eff === "off" ? "off" : "idle", label: LAMP_TEXT[eff] || eff, land: st.orientation === "landscape", job: st.job ? st.job.goal : "" };
+  return { power, lamp: eff === "working" ? "on" : eff === "waiting" || eff === "control" ? "wait" : eff === "waking" ? "on" : eff === "sleeping" ? "asleep" : eff === "off" || eff === "none" ? "off" : "idle", label: LAMP_TEXT[eff] || eff, land: st.orientation === "landscape", job: st.job ? st.job.goal : "" };
 }
 function benchDev(p) {
   let d = S.bench.get(p.key);

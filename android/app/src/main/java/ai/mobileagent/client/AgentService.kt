@@ -27,6 +27,8 @@ class AgentService : Service() {
     companion object {
         private const val CHANNEL = "agent"
         private const val NOTIFICATION_ID = 7
+        private const val UNPAIRED_NOTIFICATION_ID = 8
+        private const val UNPAIRED_CLOSE = 4401  // the server's "this token is unknown or revoked" (agent/gateway.py UNPAIRED_CLOSE)
         private const val ACTION_STOP = "ai.mobileagent.client.STOP"
 
         fun start(c: Context) {
@@ -47,6 +49,9 @@ class AgentService : Service() {
     @Volatile private var lastOpAt = 0L
     @Volatile private var controlling = false
     @Volatile private var socket: WebSocket? = null
+    @Volatile private var unpaired = false
+    @Volatile private var lastText: String? = null
+    private val inFlight = java.util.concurrent.atomic.AtomicInteger(0)
     private var loop: Thread? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -57,12 +62,12 @@ class AgentService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        notify("Mobile Agent is starting…")
+        notify(lastText ?: "Mobile Agent is starting…")  // every start must call startForeground; an app already connected keeps saying so
         if (!running) {
             running = true
             loop = Thread(::connectLoop, "agent-link").also { it.start() }
             pinger.scheduleWithFixedDelay({  // back to "connected" a few seconds after the last operation
-                if (controlling && System.currentTimeMillis() - lastOpAt > 8000) { controlling = false; notify("Mobile Agent is connected, waiting for a task") }
+                if (controlling && System.currentTimeMillis() - lastOpAt > 8000) { controlling = false; ControlPill.remove(this); notify("Mobile Agent is connected, waiting for a task") }
             }, 4, 4, TimeUnit.SECONDS)
         }
         return START_STICKY
@@ -70,6 +75,7 @@ class AgentService : Service() {
 
     override fun onDestroy() {
         OtpRelay.stop(this)  // a closed connection forgets any code that was waiting
+        ControlPill.remove(this)
         running = false
         socket?.close(1000, "stopped")
         pinger.shutdownNow()
@@ -79,6 +85,7 @@ class AgentService : Service() {
     }
 
     private fun notify(text: String) {
+        lastText = text
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Mobile Agent", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -127,7 +134,15 @@ class AgentService : Service() {
                         workers.execute { answer(webSocket, text) }
                     }
 
-                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { closed.countDown() }
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        if (code == UNPAIRED_CLOSE) unpaired = true
+                        webSocket.close(1000, null)
+                    }
+
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                        if (code == UNPAIRED_CLOSE) unpaired = true
+                        closed.countDown()
+                    }
 
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                         Status.lastError = response?.let { "server answered ${it.code}" } ?: (t.message ?: t.javaClass.simpleName)
@@ -142,6 +157,7 @@ class AgentService : Service() {
                 Status.lastError = e.message ?: e.javaClass.simpleName
             }
             socket = null
+            if (unpaired) { becameUnpaired(); break }
             if (!running) break
             if (opened) backoff = 1
             Status.connection = "reconnecting in ${backoff}s"
@@ -149,6 +165,26 @@ class AgentService : Service() {
             try { Thread.sleep(backoff * 1000) } catch (_: InterruptedException) { break }
             backoff = (backoff * 2).coerceAtMost(30)
         }
+    }
+
+    /** The computer no longer knows this phone (it was removed there): stop retrying, forget the token (the history stays), and say how to fix it. */
+    private fun becameUnpaired() {
+        running = false
+        Prefs.dropToken(this)
+        Status.connection = "not paired"
+        Status.lastError = "This phone was disconnected from the computer. Pair it again to use it."
+        ControlPill.remove(this)
+        val nm = getSystemService(NotificationManager::class.java)
+        val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        nm.notify(UNPAIRED_NOTIFICATION_ID, Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setContentTitle("Mobile Agent is no longer paired")
+            .setContentText("This phone was disconnected from the computer. Tap to pair it again.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build())
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun answer(ws: WebSocket, text: String) {
@@ -166,11 +202,15 @@ class AgentService : Service() {
             }
             OpsLog.add(this, op, pkg)
         }
+        inFlight.incrementAndGet()
+        ControlPill.hideForOp(this)  // never under a tap the agent sends, never in a screenshot it reads
         try {
             val result = Ops.handle(this, op, args)
             reply.put("ok", true).put("result", result ?: JSONObject.NULL)
         } catch (e: Throwable) {
             reply.put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
+        } finally {
+            if (inFlight.decrementAndGet() == 0) { if (controlling) ControlPill.show(this) else ControlPill.restore(this) }
         }
         ws.send(reply.toString())
     }
