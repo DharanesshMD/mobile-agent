@@ -591,7 +591,9 @@ def create_app(device, model_factory, token: str | None = None, settle: float = 
         dev = store.find_device(given) if given else None
         admin = bool(token and given and hmac.compare_digest(given.encode(), token.encode()))
         if token and not (dev or admin):
-            await ws.close(code=1008)
+            from agent.gateway import UNPAIRED_CLOSE
+            await ws.accept()
+            await ws.close(code=UNPAIRED_CLOSE, reason="this phone is not paired")
             return
         await phones.serve(ws, dev["id"] if dev else "local")
 

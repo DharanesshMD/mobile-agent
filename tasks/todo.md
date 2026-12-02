@@ -96,3 +96,24 @@ See [docs/cloud-usecases.md](../docs/cloud-usecases.md): batch 1 (report, set_de
 - scripts/host-emulator.sh (install/start/wake on the host), agent/hostemulator.py (probe host.docker.internal:5037, save ANDROID_SERIAL + adb server env, restart once), Setup step with command + auto-detect, compose extra_hosts.
 - Fixes: restart_app replays sys.orig_argv; light-profile prepare runs in a background thread (a frozen emulator no longer holds the server back).
 - Verified end to end on this Mac: container auto-detected the host emulator, restarted itself, /api/mobile/state power on, screenshot from the emulator. No task run on it (it is the owner's emulator).
+
+## UX top tier (3 Dec 2026)
+From a UX review of the web UI, the Android app and the server's messages; the ten items that broke the experience most.
+- [x] Model errors in plain words (`agent/model.py` `friendly`): no key, refused key, rate limit, service error, no internet; used for chat turns and phone tasks
+- [x] A task that crashes outside the worker is reported (`agent/jobs.py` `_loop`): status line removed, job failed with a readable reason, orchestrator told
+- [x] No phone: `/api/mobile/state` says `power: "none"` when there is no emulator and adb has no phone; the panel shows "No phone yet" with Open Setup
+- [x] Web: "needs a model API key" line above the message box (from Setup's state), live until a key is saved
+- [x] Web: event stream resyncs after any drop (a restarted server counts events from 0); "Connection to the app lost. Reconnecting…" while down
+- [x] Web: feed updated in place (unchanged messages keep their nodes: focus, opened notes, screen reader position survive each step)
+- [x] Web: Enter ignores IME composition (chat box, cards, phone typing, rename, Setup)
+- [x] Web: a card answer is sent once; card and pinned bar show "Sending…", buttons disabled; "already answered" is not an error
+- [x] Android: "Disconnect and revoke" asks first and is hidden when not paired
+- [x] Android: a revoked phone (server closes with 4401) stops retrying, keeps its history, and says to pair again (notification + status)
+- [x] Android: "Assistant is using this phone · Stop" pill over other apps while the agent is in control; removed during each operation so taps and screenshots never hit it
+- [x] Android: opening the app no longer resets the notification to "starting…"
+
+### Review
+- Tests: `tests/test_ux_errors.py` (friendly errors, worker model error, crash path, phone presence) and a gateway test for the 4401 close.
+- Browser check on a throwaway copy (port 18000, own data dir, no key, no adb, no AVD): key banner, friendly reply, "No phone yet" card, reconnect after a real server restart without a page reload (new messages arrive live), nodes reused across renders, triple click on Approve sends one request.
+- APK builds (`./gradlew assembleDebug`). Not checked on a phone: the pill, the revoked flow and the disconnect dialog.
+- Not done (medium/low list): duplicate "Waiting for you" reminders, the password dead end, Connect dialog's USB section redraw, Take control keyboard trap, toast styling, Android pairing errors and the rest.

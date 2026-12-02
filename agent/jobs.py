@@ -20,6 +20,7 @@ from agent.config import HANDOFF_IDLE_S, HOLD_IDLE_MIN, OWNER_WAIT_MIN, WORKER_M
 from agent.db import Database
 from agent.graph import build_graph, run as run_graph
 from agent.hub import Hub
+from agent.model import ModelError, friendly as friendly_error
 from agent.remote import RemoteDevice
 
 log = logging.getLogger("agent.jobs")
@@ -205,6 +206,24 @@ class JobManager:
             return None, None  # a real phone is reached through the hub, with no power to manage
         return self.device, self.lifecycle
 
+    def _shared_phone_present(self, device) -> bool:
+        """Is any adb phone answering for the shared lane? Asked at most every 10 s (the panel polls often); a fake device without adb counts as present."""
+        base = getattr(device, "base", None)
+        if device is None:
+            return False
+        if not isinstance(base, list):
+            return True
+        now = time.time()
+        hit = getattr(self, "_present_cache", None)
+        if hit and now - hit[0] < 10:
+            return hit[1]
+        try:
+            up = subprocess.run([*base, "get-state"], capture_output=True, text=True, timeout=3).stdout.strip() == "device"
+        except (subprocess.TimeoutExpired, OSError):
+            up = False
+        self._present_cache = (now, up)
+        return up
+
     def state(self, lane: str = "") -> dict:
         """The Mobile panel's view of one phone (the shared emulator by default, or `virtual:games`), plus a summary of every lane."""
         with self._cv:
@@ -222,6 +241,8 @@ class JobManager:
         power = lifecycle.info() if lifecycle else {"power": "on"}
         if lifecycle is None and self.adb_phones is not None and lane.startswith("virtual:") and not self.adb_phones.online(lane.split(":", 1)[1]):
             power = {"power": "off", "detail": "adb cannot reach this phone"}  # an extra adb phone has no power to manage: it is simply there, or not
+        elif lifecycle is None and lane == "" and not self._shared_phone_present(device):
+            power = {"power": "none", "detail": "No phone is set up yet"}  # no emulator to start and no adb phone attached: "ready" would be a lie
         try:  # never ask a sleeping phone anything: its adb connection would hang
             orientation = device.orientation() if device is not None and power["power"] == "on" and hasattr(device, "orientation") else "portrait"
         except Exception:
@@ -409,8 +430,16 @@ class JobManager:
             jr = self._take_next(lane)
             try:
                 self._execute(jr)
-            except Exception as e:  # never let the worker thread die
-                self.db.update_job(jr.job_id, status="failed", ended=time.time(), result=f"{type(e).__name__}: {e}")
+            except Exception as e:  # never let the worker thread die, and never leave the chat showing "working" for a task that is gone
+                log.error("job %s crashed (%s)", jr.job_id, type(e).__name__, exc_info=True)
+                job = self.db.get_job(jr.job_id)
+                if job and job["status"] in ACTIVE:  # not already finished and announced before the error
+                    try:
+                        why = friendly_error(e) if isinstance(e, ModelError) else f"It stopped because of an unexpected error ({type(e).__name__})."
+                        self._fail(jr, f"{why} Nothing more was done on the phone.")
+                    except Exception:
+                        log.exception("could not report the crashed job %s", jr.job_id)
+                        self.db.update_job(jr.job_id, status="failed", ended=time.time(), result=f"{type(e).__name__}: {e}")
             finally:
                 self._running.pop(lane, None)
                 self.runs.pop(jr.job_id, None)
@@ -488,7 +517,7 @@ class JobManager:
                     if lifecycle.recover(300):
                         self._set_status(jr, "Starting again…")
                         continue
-                result = f"{type(e).__name__}: {str(e)[:200]}"
+                result = friendly_error(e) if isinstance(e, ModelError) else f"{type(e).__name__}: {str(e)[:200]}"  # a refused key or a busy model service: words the owner can act on
                 break
         self._remove_files(device, pushed)
         answer_text = result  # what the worker said, before the verdict is put in front of it for the job result

@@ -34,6 +34,7 @@ from agent.logs import AccessLog, audit
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
 TOKEN_TTL_S = 600
+UNPAIRED_CLOSE = 4401  # the phone's token is unknown or was revoked: the app stops retrying and asks the owner to pair again
 MAX_DOWNLOADS = 3
 MAX_PAGE_VIEWS = 30
 WINDOW_S = 900
@@ -544,9 +545,13 @@ class PhoneGateway:
         @app.websocket("/api/phone/ws")
         async def phone_ws(ws: WebSocket):
             given = ws.query_params.get("token", "")
+            if not gw.limiter.allow(ws.client.host if ws.client else "?"):
+                await ws.close(code=1008)  # throttled: the app keeps retrying
+                return
             dev = gw.store.find_device(given) if given else None
-            if not dev or not gw.limiter.allow(ws.client.host if ws.client else "?"):
-                await ws.close(code=1008)
+            if not dev:  # unknown or revoked token: say so in a close code the app can act on (a close before accept only reaches it as a bare HTTP 403)
+                await ws.accept()
+                await ws.close(code=UNPAIRED_CLOSE, reason="this phone is not paired")
                 return
             await gw.phones.serve(ws, dev["id"], via="gateway")
 

@@ -26,6 +26,25 @@ class ModelError(RuntimeError):
     pass
 
 
+def friendly(e: BaseException) -> str:
+    """What the owner reads when the model cannot answer: the cause and what to do about it, never a class name or an HTTP body."""
+    text = str(e)
+    if "META_API_KEY is not set" in text:
+        return "I can't answer yet: no model API key is set. Open Setup (bottom left) and paste your key."
+    code = text[5:8] if text.startswith("HTTP ") else ""
+    if code in ("401", "403"):
+        return "The model API key was refused. Open Setup (bottom left) and check or replace it."
+    if code == "429":
+        return "The model service is busy right now (rate limit). Try again in a minute."
+    if code.startswith("5"):
+        return "The model service had a problem on its side. Try again in a moment."
+    if code:
+        return f"The model service refused the request (HTTP {code}). Try again, or say it another way."
+    if not code and isinstance(e, ModelError):
+        return "I couldn't reach the model service. Check this computer's internet connection, then try again."
+    return f"Sorry, I hit a problem and could not answer ({type(e).__name__}). Please try again."
+
+
 RETRY_DELAYS = (1, 2, 4, 8, 15, 30)  # seconds between attempts for rate limits, server errors and network failures (about a minute in all)
 
 

@@ -33,6 +33,11 @@ object Prefs {
     fun flag(c: Context, key: String): Boolean = p(c).getBoolean("flag_$key", false)
     fun setFlag(c: Context, key: String, on: Boolean) { p(c).edit().putBoolean("flag_$key", on).apply() }
 
+    /** The server revoked this phone: forget the token and stop, but keep the history of what was done here. */
+    fun dropToken(c: Context) {
+        p(c).edit().remove("token").remove("token_sealed").putBoolean("enabled", false).apply()
+    }
+
     /** Disconnect: forget the token and stop; the server address stays so pairing again is quick. */
     fun forget(c: Context) {
         p(c).edit().remove("token").remove("token_sealed").putBoolean("enabled", false).apply()

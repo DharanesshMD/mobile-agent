@@ -23,7 +23,7 @@
   function field(id, ph, type, val, btnText, onclick) {
     const row = el("div", "row"), inp = el("input"); inp.id = id; inp.type = type; inp.placeholder = ph; inp.value = val || ""; inp.autocomplete = "off"; inp.spellcheck = false;
     const b = el("button", "pill", busy ? "Working…" : btnText); b.type = "button"; b.disabled = busy; b.onclick = onclick;
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") onclick(); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) onclick(); });
     row.append(inp, b); return row;
   }
   async function submit(path, payload) {
@@ -107,6 +107,7 @@
   }
 
   function updateBadge() {
+    if (st) document.dispatchEvent(new CustomEvent("setupstate", { detail: st }));  // the chat shows its own "needs a key" line from this
     const c = document.getElementById("setupCount");
     if (!c || !st) return;
     const open = (st.key.set ? 0 : 1) + (st.docker && st.phone.needs_address ? 1 : 0) + (st.emulator.available || (st.emulator.host && st.emulator.host.configured) || st.phone.connected ? 0 : 1);

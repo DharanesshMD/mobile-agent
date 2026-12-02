@@ -19,7 +19,7 @@ from agent.graph import CRASH_PREFIX
 from agent.moveapp import move_app
 from agent.remote import RemoteDevice
 from agent.hub import Hub
-from agent.model import ModelError
+from agent.model import ModelError, friendly as friendly_error
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 MAX_TOOL_LOOPS = 4
@@ -282,7 +282,7 @@ class Orchestrator:
                 self._turn(bot_id, note)
             except Exception as e:  # keep the chat usable if the model or network fails
                 log.error("turn failed (%s)", type(e).__name__, exc_info=True)
-                self.post(bot_id, f"Sorry, I hit a problem and could not answer ({type(e).__name__}). Please try again.")
+                self.post(bot_id, friendly_error(e))
             finally:
                 log.info("turn done in %.1fs%s", time.time() - t0, " (system note)" if note else "")
                 logs.pop(tok)

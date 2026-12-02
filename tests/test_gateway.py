@@ -174,6 +174,15 @@ class Door(unittest.TestCase):
             with c.websocket_connect("/api/phone/ws?token=nope") as ws:
                 ws.receive_json()
 
+    def test_a_bad_token_is_told_it_is_unpaired_so_the_app_stops_retrying(self):
+        from starlette.websockets import WebSocketDisconnect
+        from agent.gateway import UNPAIRED_CLOSE
+        gw, _, c = make_gateway()
+        with c.websocket_connect("/api/phone/ws?token=nope") as ws:
+            with self.assertRaises(WebSocketDisconnect) as cm:
+                ws.receive_json()
+        self.assertEqual(cm.exception.code, UNPAIRED_CLOSE)
+
 
 class Clocks(unittest.TestCase):
     def setUp(self):
