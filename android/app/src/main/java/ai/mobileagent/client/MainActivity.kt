@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private lateinit var server: EditText
     private lateinit var code: EditText
     private lateinit var toggle: Button
+    private lateinit var disconnectBtn: Button
     private lateinit var scroll: ScrollView
     private lateinit var summary: TextView
     private lateinit var nextBtn: Button
@@ -308,7 +309,8 @@ class MainActivity : Activity() {
         toggle = button("Start agent") { toggleAgent() }
         col.addView(toggle)
         col.addView(button("History: what the assistant did here") { startActivity(Intent(this, HistoryActivity::class.java)) })
-        col.addView(button("Disconnect and revoke") { disconnect() })
+        disconnectBtn = button("Disconnect and revoke") { confirmDisconnect() }
+        col.addView(disconnectBtn)
         col.addView(text("While it runs, the agent can see and operate this screen when you give it a task. The notification has a Stop button; turning off the accessibility service stops it for good.", 13f))
 
         scroll = ScrollView(this).apply { addView(col) }
@@ -352,6 +354,17 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** One tap on the most destructive button must not do it: say what happens, and only then disconnect. */
+    private fun confirmDisconnect() {
+        if (!paired()) { refresh(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Disconnect this phone?")
+            .setMessage("The assistant on ${Prefs.server(this)} will no longer be able to use this phone, and this phone's history of what it did is cleared. To use it again you need a new pairing code from the computer.")
+            .setPositiveButton("Disconnect") { _, _ -> disconnect() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     /** Tell the server to forget this phone, then forget the token here and stop. */
     private fun disconnect() {
         val s = Prefs.server(this)
@@ -365,6 +378,7 @@ class MainActivity : Activity() {
                 "Disconnected here. The server could not be reached to revoke: ${e.message}"
             }
             Prefs.forget(this)
+            Status.lastError = ""
             runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show(); refresh() }
         }.start()
     }
@@ -514,11 +528,12 @@ class MainActivity : Activity() {
 
         val a11y = a11yOn()
         toggle.text = if (Prefs.enabled(this)) "Stop agent" else "Start agent"
+        disconnectBtn.visibility = if (paired()) View.VISIBLE else View.GONE
         status.text = buildString {
             append(if (paired()) "Paired with ${Prefs.server(this@MainActivity)}" else "Not paired yet")
             append("\nConnection: ").append(if (Prefs.enabled(this@MainActivity)) Status.connection else "stopped")
             append("\nAccessibility service: ").append(if (a11y) "on" else "off")
-            if (Status.lastError.isNotEmpty() && Prefs.enabled(this@MainActivity)) append("\nLast problem: ").append(Status.lastError)
+            if (Status.lastError.isNotEmpty() && (Prefs.enabled(this@MainActivity) || !paired())) append("\nLast problem: ").append(Status.lastError)
         }
     }
 }
