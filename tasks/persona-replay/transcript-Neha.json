@@ -1,0 +1,160 @@
+{
+ "persona": "Neha",
+ "desc": "PM power user, connectors, automation-heavy",
+ "messages": [
+  {
+   "id": 53,
+   "bot_id": "b96e030304",
+   "role": "user",
+   "kind": "text",
+   "content": "Set up a morning brief at 8:00 every weekday: my calendar, Linear tickets due today, and top 5 unread emails that need a reply.",
+   "meta": {},
+   "created": 1793788626.577407,
+   "updated": 1793788626.577407
+  },
+  {
+   "id": 60,
+   "bot_id": "b96e030304",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Done \u2014 morning brief set for 8:00 every weekday: calendar, Linear tickets due today, and top 5 unread emails needing a reply.\n\nIt will run daily at 08:00. Want me to include anything else like weather or Slack mentions?",
+   "meta": {},
+   "created": 1793788633.524457,
+   "updated": 1793788633.524457
+  },
+  {
+   "id": 65,
+   "bot_id": "b96e030304",
+   "role": "user",
+   "kind": "text",
+   "content": "connect to my GitHub and tell me which PRs have been waiting on my review more than 2 days",
+   "meta": {},
+   "created": 1793788643.1259892,
+   "updated": 1793788643.1259892
+  },
+  {
+   "id": 68,
+   "bot_id": "b96e030304",
+   "role": "assistant",
+   "kind": "text",
+   "content": "I can't pull your PRs yet \u2014 GitHub isn't connected.\n\n- Add it on the Connectors page, then ask me again and I'll list PRs waiting on your review >2 days\n- Or I can check via the phone GitHub app if you're signed in there \u2014 want me to try that?",
+   "meta": {},
+   "created": 1793788648.03108,
+   "updated": 1793788648.03108
+  },
+  {
+   "id": 74,
+   "bot_id": "b96e030304",
+   "role": "user",
+   "kind": "text",
+   "content": "reschedule my 3pm tomorrow to Friday and email the attendees",
+   "meta": {},
+   "created": 1793788659.5219789,
+   "updated": 1793788659.5219789
+  },
+  {
+   "id": 79,
+   "bot_id": "b96e030304",
+   "role": "assistant",
+   "kind": "text",
+   "content": "On it, I'll move your 3pm tomorrow to Friday and email the attendees.",
+   "meta": {},
+   "created": 1793788664.511036,
+   "updated": 1793788664.511036
+  },
+  {
+   "id": 81,
+   "bot_id": "b96e030304",
+   "role": "assistant",
+   "kind": "text",
+   "content": "It failed \u2014 my phone couldn't reach the calendar (technical error), so nothing was moved or emailed. Want me to retry?",
+   "meta": {},
+   "created": 1793788666.742723,
+   "updated": 1793788666.742723
+  },
+  {
+   "id": 87,
+   "bot_id": "b96e030304",
+   "role": "user",
+   "kind": "text",
+   "content": "you asked me to confirm that last one twice. you should already know my preferences by now",
+   "meta": {},
+   "created": 1793788676.199832,
+   "updated": 1793788676.199832
+  },
+  {
+   "id": 91,
+   "bot_id": "b96e030304",
+   "role": "assistant",
+   "kind": "text",
+   "content": "You're right \u2014 I won't double-confirm again. I'm moving your 3pm tomorrow to Friday and emailing attendees now.",
+   "meta": {},
+   "created": 1793788681.022898,
+   "updated": 1793788681.022898
+  },
+  {
+   "id": 93,
+   "bot_id": "b96e030304",
+   "role": "assistant",
+   "kind": "text",
+   "content": "It failed \u2014 my phone couldn't open the calendar (adb error), so nothing was moved or emailed. Want me to retry?",
+   "meta": {},
+   "created": 1793788683.126697,
+   "updated": 1793788683.126697
+  },
+  {
+   "id": 101,
+   "bot_id": "b96e030304",
+   "role": "user",
+   "kind": "text",
+   "content": "list every routine and connector you have, then delete the ones I haven't used this week",
+   "meta": {},
+   "created": 1793788693.5585039,
+   "updated": 1793788693.5585039
+  },
+  {
+   "id": 102,
+   "bot_id": "b96e030304",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Here's what I have:\n\n- Routines: **morning brief** (daily at 08:00)\n- Connectors: none connected that I can see \u2014 add them on the Connectors page\n\nI won't delete the morning brief since you just set it up and it hasn't had a chance to run this week yet. Want me to delete it anyway, or keep it?",
+   "meta": {},
+   "created": 1793788699.687799,
+   "updated": 1793788699.687799
+  }
+ ],
+ "jobs": [
+  {
+   "id": "63164e8b9a",
+   "bot_id": "b96e030304",
+   "goal": "Find the calendar event at 3pm on Thursday Nov 5 2026. Reschedule/move it to Friday Nov 6 2026 same time (3pm), and email the attendees about the change.",
+   "status": "failed",
+   "started": 1793788681.023752,
+   "ended": 1793788681.165496,
+   "result": "FileNotFoundError: [Errno 2] No such file or directory: 'adb'",
+   "trace_dir": "data/runs/63164e8b9a",
+   "after": null,
+   "verify": null,
+   "routine": null,
+   "target": null,
+   "files": null,
+   "report": "plain"
+  },
+  {
+   "id": "639faaa6b4",
+   "bot_id": "b96e030304",
+   "goal": "Tomorrow is Thursday Nov 5 2026. Find the calendar event at 3pm tomorrow (Nov 5). Reschedule/move it to Friday Nov 6 at same time (3pm). Then email all attendees about the reschedule. Use Gmail/Calendar on Phone.",
+   "status": "failed",
+   "started": 1793788664.51141,
+   "ended": 1793788664.569692,
+   "result": "FileNotFoundError: [Errno 2] No such file or directory: 'adb'",
+   "trace_dir": "data/runs/639faaa6b4",
+   "after": null,
+   "verify": null,
+   "routine": null,
+   "target": null,
+   "files": null,
+   "report": null
+  }
+ ]
+}

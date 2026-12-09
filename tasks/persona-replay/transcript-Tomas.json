@@ -1,0 +1,133 @@
+{
+ "persona": "Tomas",
+ "desc": "Blind tester using TalkBack, wants hands-free errands",
+ "messages": [
+  {
+   "id": 51,
+   "bot_id": "750c8893d2",
+   "role": "user",
+   "kind": "text",
+   "content": "I use TalkBack all day. Can you book me a ride to the office and tell me when the driver is near, spoken, no screen needed?",
+   "meta": {},
+   "created": 1793788624.727442,
+   "updated": 1793788624.727442
+  },
+  {
+   "id": 59,
+   "bot_id": "750c8893d2",
+   "role": "assistant",
+   "kind": "action_item",
+   "content": "What's your office pickup address and destination to book the ride? And which app should I use - Uber, Ola, or other?",
+   "meta": {
+    "item_id": "80ca147682",
+    "status": "open",
+    "kind": "text",
+    "question": "What's your office pickup address and destination to book the ride? And which app should I use - Uber, Ola, or other?",
+    "options": [],
+    "field": null
+   },
+   "created": 1793788631.0942578,
+   "updated": 1793788631.0942578
+  },
+  {
+   "id": 64,
+   "bot_id": "750c8893d2",
+   "role": "user",
+   "kind": "text",
+   "content": "if you turn on your accessibility service, will TalkBack still work normally? last app that did this broke it for me",
+   "meta": {},
+   "created": 1793788641.248082,
+   "updated": 1793788641.248082
+  },
+  {
+   "id": 67,
+   "bot_id": "750c8893d2",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Got it - hands-free ride booking, spoken updates only.\n\n- For TalkBack: turning on my accessibility service does not turn off TalkBack. They run side by side. That last app probably took focus or spoke over TalkBack - I won't. I only speak when driver status changes.\n- To book: I still need your pickup and office drop. There's a card waiting above asking for pickup address, destination, and Uber / Ola choice - can you fill that with TalkBack? Tap it to answer.\n\nOnce you give that, I'll book it and call out spoken: when driver assigned, when near, when arrived. No screen needed after that.",
+   "meta": {},
+   "created": 1793788646.001672,
+   "updated": 1793788646.001672
+  },
+  {
+   "id": 72,
+   "bot_id": "750c8893d2",
+   "role": "user",
+   "kind": "text",
+   "content": "read me the newest 3 messages in my banking app notifications but only if nothing sensitive like balances",
+   "meta": {},
+   "created": 1793788657.07412,
+   "updated": 1793788657.07412
+  },
+  {
+   "id": 76,
+   "bot_id": "750c8893d2",
+   "role": "assistant",
+   "kind": "action_item",
+   "content": "Which banking app should I check for notifications? Tell me the app name so I can read the newest 3, skipping balances.",
+   "meta": {
+    "item_id": "377cee89d6",
+    "status": "open",
+    "kind": "text",
+    "question": "Which banking app should I check for notifications? Tell me the app name so I can read the newest 3, skipping balances.",
+    "options": [],
+    "field": null
+   },
+   "created": 1793788662.163132,
+   "updated": 1793788662.163132
+  },
+  {
+   "id": 84,
+   "bot_id": "750c8893d2",
+   "role": "user",
+   "kind": "text",
+   "content": "your replies have a lot of cards and buttons. can I answer by voice or plain text only?",
+   "meta": {},
+   "created": 1793788672.193513,
+   "updated": 1793788672.193513
+  },
+  {
+   "id": 88,
+   "bot_id": "750c8893d2",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Waiting for you: What's your office pickup address and destination to book the ride? And which app should I use - Uber, Ola, or other?\nType your answer on the card above.",
+   "meta": {
+    "nudge": "80ca147682"
+   },
+   "created": 1793788677.761718,
+   "updated": 1793788677.761718
+  },
+  {
+   "id": 89,
+   "bot_id": "750c8893d2",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Got it, I'll keep this chat plain text only, no cards or buttons. You can just reply by voice or typed text.\n\n- TalkBack: yes, it keeps working normally. My accessibility service does not turn off TalkBack, it runs alongside it. That last app likely grabbed audio focus, I won't.\n- Ride to office: I can book it and speak updates hands-free - when driver assigned, when near, when arrived. I still need your pickup address, office address, and Uber or Ola. Just say them in one message.\n- Banking notifications: tell me the app name, I'll read the newest 3. I'll skip anything with balances, account numbers or OTPs, and just say skipped for sensitive ones.",
+   "meta": {},
+   "created": 1793788677.955541,
+   "updated": 1793788677.955541
+  },
+  {
+   "id": 96,
+   "bot_id": "750c8893d2",
+   "role": "user",
+   "kind": "text",
+   "content": "what happens when you get stuck on a screen that has unlabeled buttons? that's what I deal with daily",
+   "meta": {},
+   "created": 1793788686.7629561,
+   "updated": 1793788686.7629561
+  },
+  {
+   "id": 100,
+   "bot_id": "750c8893d2",
+   "role": "assistant",
+   "kind": "text",
+   "content": "When I hit unlabeled buttons I don't guess and tap.\n\n- I first try TalkBack labels and nearby text to figure what it does\n- If still unlabeled, I stop and speak to you what I see, like Button 1 near Search, Button 2 near Price, and ask which to use\n- I never tap Pay, Confirm, or Book on an unlabeled button without you saying so\n\nIf you want, give me your pickup, office drop, and Uber or Ola now, and I'll start the ride booking hands-free.",
+   "meta": {},
+   "created": 1793788689.905022,
+   "updated": 1793788689.905022
+  }
+ ],
+ "jobs": []
+}

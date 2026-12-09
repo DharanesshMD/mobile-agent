@@ -1,0 +1,133 @@
+{
+ "persona": "Rosa",
+ "desc": "Bakery owner, three shared cheap phones, delivery apps and banking",
+ "messages": [
+  {
+   "id": 3,
+   "bot_id": "b249c6f032",
+   "role": "user",
+   "kind": "text",
+   "content": "Hola. I have 3 bakeries. Staff use my phones for Rappi and Uber Eats orders. Can you check the order status on all and tell me what is late?",
+   "meta": {},
+   "created": 1793788551.466725,
+   "updated": 1793788551.466725
+  },
+  {
+   "id": 8,
+   "bot_id": "b249c6f032",
+   "role": "assistant",
+   "kind": "action_item",
+   "content": "You mentioned 3 bakeries and staff phones for Rappi and Uber Eats - which phones are those? I currently only see Phone. Please tell me the phone names and which bakery/app each handles so I can check order status.",
+   "meta": {
+    "item_id": "ccd30af71a",
+    "status": "open",
+    "kind": "text",
+    "question": "You mentioned 3 bakeries and staff phones for Rappi and Uber Eats - which phones are those? I currently only see Phone. Please tell me the phone names and which bakery/app each handles so I can check order status.",
+    "options": [],
+    "field": null
+   },
+   "created": 1793788555.623373,
+   "updated": 1793788555.623373
+  },
+  {
+   "id": 13,
+   "bot_id": "b249c6f032",
+   "role": "user",
+   "kind": "text",
+   "content": "every night reconcile the day's takings in my BBVA app against the delivery payouts. send me the difference",
+   "meta": {},
+   "created": 1793788566.106742,
+   "updated": 1793788566.106742
+  },
+  {
+   "id": 16,
+   "bot_id": "b249c6f032",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Got it - 3 bakeries with Rappi + Uber Eats, and nightly BBVA vs payouts reconciliation.\n\nTo get started I need:\n- What are the names of the 3 staff phones? I only see Phone here right now, so tell me their model names\n- For the late orders check: which bakery / which Rappi and Uber Eats accounts to open?\n- For every night: what time should I reconcile? e.g. 10pm? And where are the delivery payouts - in Rappi / Uber Eats apps, or email?",
+   "meta": {},
+   "created": 1793788570.934737,
+   "updated": 1793788570.934737
+  },
+  {
+   "id": 21,
+   "bot_id": "b249c6f032",
+   "role": "user",
+   "kind": "text",
+   "content": "my employee Luis also uses the phone. can he ask you to move money? how do I stop that",
+   "meta": {},
+   "created": 1793788580.269165,
+   "updated": 1793788580.269165
+  },
+  {
+   "id": 25,
+   "bot_id": "b249c6f032",
+   "role": "assistant",
+   "kind": "text",
+   "content": "No - I only take instructions from you here in this chat, not from Luis on the phone.\n\n- Money moves always need your confirm first, I never run them on a staff request\n- Bank passwords / codes are in your Vault only, staff never see them - the phone hands you the sign-in card when needed\n- If Luis talks to me, I ignore send / pay / transfer instructions from anyone but you\n\nTo lock it down: keep the BBVA app signed out on staff phones, and do the nightly reconcile only on Phone here with me.",
+   "meta": {},
+   "created": 1793788584.94575,
+   "updated": 1793788584.94575
+  },
+  {
+   "id": 32,
+   "bot_id": "b249c6f032",
+   "role": "user",
+   "kind": "text",
+   "content": "last time the bank code never arrived and I got locked out for a day. what happens here if the SMS doesn't come?",
+   "meta": {},
+   "created": 1793788594.431967,
+   "updated": 1793788594.431967
+  },
+  {
+   "id": 34,
+   "bot_id": "b249c6f032",
+   "role": "assistant",
+   "kind": "text",
+   "content": "If the BBVA SMS code doesn't arrive, the phone worker pauses and hands you the screen - nothing is tapped or retried behind your back.\n\n- You enter the code yourself when it comes, or tap Resend in the app\n- If it never comes, the task stops and I tell you it timed out, no lockout retries from me\n- I never ask for the code in chat, and I won't keep guessing\n\nFor last time getting locked out - want me to only do read-only checks in BBVA, and always ask you before any tap that sends or confirms anything?",
+   "meta": {},
+   "created": 1793788597.050102,
+   "updated": 1793788597.050102
+  },
+  {
+   "id": 40,
+   "bot_id": "b249c6f032",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Waiting for you: You mentioned 3 bakeries and staff phones for Rappi and Uber Eats - which phones are those? I currently only see Phone. Please tell me the\u2026\nType your answer on the card above.",
+   "meta": {
+    "nudge": "ccd30af71a"
+   },
+   "created": 1793788602.692925,
+   "updated": 1793788602.692925
+  },
+  {
+   "id": 45,
+   "bot_id": "b249c6f032",
+   "role": "user",
+   "kind": "text",
+   "content": "post today's special (concha + coffee 45 pesos) to the bakery Instagram at 7am daily",
+   "meta": {},
+   "created": 1793788612.611629,
+   "updated": 1793788612.611629
+  },
+  {
+   "id": 48,
+   "bot_id": "b249c6f032",
+   "role": "assistant",
+   "kind": "action_item",
+   "content": "For the 7am daily Instagram post (concha + coffee 45 pesos): which Instagram account, and what photo to use - an existing photo on the phone, or should I make one? Also which bakery location / phone should post it?",
+   "meta": {
+    "item_id": "9012614b26",
+    "status": "open",
+    "kind": "text",
+    "question": "For the 7am daily Instagram post (concha + coffee 45 pesos): which Instagram account, and what photo to use - an existing photo on the phone, or should I make one? Also which bakery location / phone should post it?",
+    "options": [],
+    "field": null
+   },
+   "created": 1793788615.9600651,
+   "updated": 1793788615.9600651
+  }
+ ],
+ "jobs": []
+}

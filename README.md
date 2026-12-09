@@ -16,7 +16,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/LICENSE-MIT-3fa66a?style=for-the-badge" alt="License: MIT">
   <img src="https://img.shields.io/badge/PYTHON-3.11%2B-3776AB?style=for-the-badge" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/TESTS-872%20PASSING-4cc38a?style=for-the-badge" alt="872 tests passing">
+  <img src="https://img.shields.io/badge/TESTS-880%20PASSING-4cc38a?style=for-the-badge" alt="880 tests passing">
   <img src="https://img.shields.io/badge/DOCKER-READY-2496ED?style=for-the-badge" alt="Docker ready">
   <img src="https://img.shields.io/badge/ANDROID-KOTLIN%20APP-3DDC84?style=for-the-badge" alt="Android app in Kotlin">
 </p>
@@ -162,11 +162,11 @@ Tasks that operate a phone need one of:
 
 ### Test it
 
-1. **Automated tests** (no phone and no key needed, about 3 minutes, 872 tests):
+1. **Automated tests** (no phone and no key needed, about 3 minutes, 880 tests):
    ```bash
    uv run python -m unittest discover -s tests
    ```
-   The same suite runs inside the Docker image: `docker build --target test -t mobile-agent:test . && docker run --rm --entrypoint python mobile-agent:test -m unittest discover -s tests`. One test (`test_available_needs_lima_and_the_vm`) needs Lima installed on the host, so it fails inside the image; the other 855 pass.
+   The same suite runs inside the Docker image: `docker build --target test -t mobile-agent:test . && docker run --rm --entrypoint python mobile-agent:test -m unittest discover -s tests`. One test (`test_available_needs_lima_and_the_vm`) needs Lima installed on the host, so it fails inside the image; the rest pass.
 2. **Is it up?** `curl http://127.0.0.1:8000/api/health` returns `{"ok":true,...}`. In Docker the API needs the token: `curl -H "Authorization: Bearer $(docker compose exec -T mobile-agent cat data/.app_token)" http://127.0.0.1:8000/api/bots`.
 3. **Without a phone**: open the page and ask "what can you do?". Chat, memory, pictures and routines work with only the key.
 4. **With a phone** (the emulator or a connected phone), try these in the chat:
@@ -183,7 +183,7 @@ From [docs/qa-run-2026-10-31.md](docs/qa-run-2026-10-31.md) and [docs/virtual-an
 
 | What | Result |
 |---|---|
-| Unit and integration tests | 872, all passing; run them with the command under "Test it" |
+| Unit and integration tests | 880, all passing; run them with the command under "Test it" |
 | Live QA run, real models, through the UI | 10 of 12 scenarios pass (6 only after fixes made during the run), 1 partial (the Mobile Agent app on Phone), 1 measured only |
 | Phone step on Phone | median 4.3 s, p90 6.4 s (61 steps); model time about 2.9 s of it |
 | First chat reply | 1.3 to 3.8 s |

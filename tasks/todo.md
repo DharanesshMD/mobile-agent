@@ -69,12 +69,12 @@ Moved to [docs/demo-plan.md](../docs/demo-plan.md) (29 Oct 2026, pending owner a
 See [docs/cloud-usecases.md](../docs/cloud-usecases.md): batch 1 (report, set_device, inspect_app, link check, APK check, look-and-feel, guide) built and tested; batch 2 (watch, QA run, screen recording) and batch 3 (comparison, SMS relay) open.
 
 ## Docker packaging (4 Nov 2026)
-- [ ] Dockerfile (uv from uv.lock, slim, non-root, adb, test stage), .dockerignore, docker-compose.yml, docker/entrypoint.sh
-- [ ] Container fixes: HOST=0.0.0.0 needs APP_TOKEN (entrypoint creates one in the volume); gateway must advertise the host LAN IP (PHONE_GATEWAY_ADVERTISE_IP)
-- [ ] docker build, run on a fresh volume, curl UI + API, restart persistence, logs clean
-- [ ] Tests inside image and outside Docker
-- [ ] docs/docker.md, link from README.md and docs/README.md
-- [ ] Review section below
+- [x] Dockerfile (uv from uv.lock, slim, non-root, adb, test stage), .dockerignore, docker-compose.yml, docker/entrypoint.sh
+- [x] Container fixes: HOST=0.0.0.0 needs APP_TOKEN (entrypoint creates one in the volume); gateway must advertise the host LAN IP (PHONE_GATEWAY_ADVERTISE_IP)
+- [x] docker build, run on a fresh volume, curl UI + API, restart persistence, logs clean
+- [x] Tests inside image and outside Docker
+- [x] docs/docker.md, link from README.md and docs/README.md
+- [x] Review section below
 
 ### Review (Docker, 4 Nov 2026)
 - Done: Dockerfile (builder/runtime/test stages), docker-compose.yml, docker/entrypoint.sh (token in volume), .dockerignore, docs/docker.md (linked from README.md and docs/README.md).

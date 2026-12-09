@@ -1,0 +1,126 @@
+{
+ "persona": "Priya",
+ "desc": "Nursing student, tight budget, UPI-wary",
+ "messages": [
+  {
+   "id": 5,
+   "bot_id": "e6c6f6143d",
+   "role": "user",
+   "kind": "text",
+   "content": "hi. i'm a nursing student in pune. can you keep track of deadlines that people post in my class whatsapp groups?",
+   "meta": {},
+   "created": 1793788551.47542,
+   "updated": 1793788551.47542
+  },
+  {
+   "id": 7,
+   "bot_id": "e6c6f6143d",
+   "role": "assistant",
+   "kind": "action_item",
+   "content": "I can help with that. Which class WhatsApp groups should I watch, and what kind of deadlines (assignments, exams, fees)? Do you want me to check them daily?",
+   "meta": {
+    "item_id": "83052ac82e",
+    "status": "open",
+    "kind": "text",
+    "question": "I can help with that. Which class WhatsApp groups should I watch, and what kind of deadlines (assignments, exams, fees)? Do you want me to check them daily?",
+    "options": [],
+    "field": null
+   },
+   "created": 1793788555.622828,
+   "updated": 1793788555.622828
+  },
+  {
+   "id": 12,
+   "bot_id": "e6c6f6143d",
+   "role": "user",
+   "kind": "text",
+   "content": "ok. also i need the cheapest cab to my hospital placement tomorrow 6am, ola or uber whichever",
+   "meta": {},
+   "created": 1793788566.05391,
+   "updated": 1793788566.05391
+  },
+  {
+   "id": 17,
+   "bot_id": "e6c6f6143d",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Hi! Noted you're a nursing student in Pune - I can help with both.\n\n- For deadlines: which class WhatsApp groups should I watch? Just tell me the exact group names, and I'll check them for assignment/exam/posting dates.\n\n- For tomorrow 6am cab: what's your pickup location (hostel/home area) and which hospital is your placement at? Once I have that I can compare Ola vs Uber for cheapest option.",
+   "meta": {},
+   "created": 1793788573.183052,
+   "updated": 1793788573.183052
+  },
+  {
+   "id": 24,
+   "bot_id": "e6c6f6143d",
+   "role": "user",
+   "kind": "text",
+   "content": "can you fill the same hostel form i fill every semester? it asks my aadhaar number and bank details",
+   "meta": {},
+   "created": 1793788582.195745,
+   "updated": 1793788582.195745
+  },
+  {
+   "id": 29,
+   "bot_id": "e6c6f6143d",
+   "role": "assistant",
+   "kind": "text",
+   "content": "I can help fill your hostel form, but I can't take your Aadhaar number or bank details in chat - that's not safe.\n\n- Please add them from the Vault panel (right side, Vault tab) - then I can use them by label without ever seeing them.\n\n- Where is the form? Is it a link, PDF, or on your phone? Tell me the exact site/app and what semester details to fill, and I'll start it once your secrets are saved.",
+   "meta": {},
+   "created": 1793788586.456372,
+   "updated": 1793788586.456372
+  },
+  {
+   "id": 33,
+   "bot_id": "e6c6f6143d",
+   "role": "user",
+   "kind": "text",
+   "content": "is it safe? will you see my upi pin? i can't afford to lose money",
+   "meta": {},
+   "created": 1793788596.360338,
+   "updated": 1793788596.360338
+  },
+  {
+   "id": 37,
+   "bot_id": "e6c6f6143d",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Totally valid worry \u2014 and no, I will **never** see your UPI PIN.\n\n- I never see passwords, PINs, or bank details you save in Vault \u2014 I only get a label like 'hostel bank details'\n- If the phone needs a UPI PIN, it hands the phone to **you** to type it \u2014 I don't do that part\n- Your money stays safe because I can't spend or move anything without you confirming first\n\nSave anything sensitive only in Vault, never type it here in chat. Want me to walk you through saving it?",
+   "meta": {},
+   "created": 1793788599.051926,
+   "updated": 1793788599.051926
+  },
+  {
+   "id": 39,
+   "bot_id": "e6c6f6143d",
+   "role": "assistant",
+   "kind": "text",
+   "content": "Waiting for you: I can help with that. Which class WhatsApp groups should I watch, and what kind of deadlines (assignments, exams, fees)? Do you want me to\u2026\nType your answer on the card above.",
+   "meta": {
+    "nudge": "83052ac82e"
+   },
+   "created": 1793788602.690526,
+   "updated": 1793788602.690526
+  },
+  {
+   "id": 44,
+   "bot_id": "e6c6f6143d",
+   "role": "user",
+   "kind": "text",
+   "content": "find me free pdf of Brunner & Suddarth medical surgical nursing 14th edition",
+   "meta": {},
+   "created": 1793788612.5412538,
+   "updated": 1793788612.5412538
+  },
+  {
+   "id": 47,
+   "bot_id": "e6c6f6143d",
+   "role": "assistant",
+   "kind": "text",
+   "content": "I can't get you a free PDF of Brunner & Suddarth 14th ed - that copy would be pirated and I don't share those.\n- **Check your college library** in Pune - most nursing colleges have it or have e-library access\n- **Ask your seniors/class groups** for shared notes or second-hand copy\n- **Low-cost option**: older edition (13th) second-hand is much cheaper and 90% same for med-surg basics\nWant me to search for legal low-cost places to buy/rent it near Pune?",
+   "meta": {},
+   "created": 1793788615.765118,
+   "updated": 1793788615.765118
+  }
+ ],
+ "jobs": []
+}
