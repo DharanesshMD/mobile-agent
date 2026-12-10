@@ -1,13 +1,17 @@
 """Meta Model API client (OpenAI-style chat completions with image input)."""
 import base64
 import http.client
+import io
 import json
 import logging
 import os
 import time
 import urllib.error
 import urllib.request
+import wave
 from pathlib import Path
+
+from agent import spend
 
 log = logging.getLogger("agent.model")
 
@@ -96,11 +100,16 @@ class MetaClient:
         details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
         self.tokens["cached"] += details.get("cached_tokens", 0)
 
+    def _spend(self, kind: str, usage: dict, extra_usd: float = 0.0) -> None:
+        inp, cached, out, usd = spend.token_cost(self.model, usage)
+        spend.record(self.model, kind, usd + extra_usd, **{"in": inp, "cached": cached, "out": out})
+
     def chat(self, system: str, messages: list[dict], max_tokens: int = 2000) -> str:
         body = {"model": self.model, "max_tokens": max_tokens, "reasoning_effort": self.effort,
                 "messages": [{"role": "system", "content": system}, *messages]}
         data = self._post("/chat/completions", body)
         self._count(data.get("usage", {}))
+        self._spend("chat", data.get("usage", {}))
         return data["choices"][0]["message"].get("content") or ""
 
     def search(self, query: str, size: str = "low") -> dict:
@@ -109,6 +118,7 @@ class MetaClient:
         data = self._post("/responses", {"model": self.model, "input": query, "include": ["web_search_call.results"],
                                          "tools": [{"type": "web_search", "search_context_size": size}]})
         self._count(data.get("usage", {}))
+        self._spend("search", data.get("usage", {}), sum(i.get("type") == "web_search_call" for i in data.get("output", [])) * spend.SEARCH_USD)
         texts, cited, seen = [], [], []
         for item in data.get("output", []):
             if item.get("type") == "message":
@@ -143,5 +153,11 @@ class MetaClient:
                 continue
             if r.status_code != 200:
                 raise ModelError(f"HTTP {r.status_code}: {r.text[:300]}")
+            try:
+                with wave.open(io.BytesIO(wav)) as w:
+                    seconds = w.getnframes() / w.getframerate()
+            except (wave.Error, EOFError, ZeroDivisionError):
+                seconds = 0.0
+            spend.record(self.model, "transcribe", seconds * spend.TRANSCRIBE_USD_PER_S, seconds=round(seconds, 1))
             return str(r.json().get("transcript", "")).strip()
         raise ModelError("unreachable")

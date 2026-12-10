@@ -1,4 +1,5 @@
 """Building blocks for the agent graph: prompt, screenshot shrinking, action parsing and execution."""
+import hashlib
 import io
 import json
 import re
@@ -62,6 +63,7 @@ visible, the row that names it (for example "Android version") often opens a det
 scrolling back and forth.
 Never guess what only the owner knows. If the screen rejects what you entered (invalid, incorrect, not found, does not match, try again), or a dialog or field needs a choice that depends on the owner (a country or code, which account, which option, which plan) and the goal does not say, do not try other values or pick one yourself: use "need_info" with what you tried and what the screen said, and give 2 to 4 likely answers as "options". Carry on when the owner answers. One wrong guess can lock an account or send a code to a stranger.
 On a phone-number screen with a country picker, set the country (the code box next to "+") from the goal or the owner facts BEFORE you type the number, and never submit a number with the default country when nothing says it is right: if the goal and the owner facts do not give the country, use "need_info" first.
+Stop points: when the goal says to stop before a final action (confirm, reserve, book, pay, place the order, send, submit) and the screen in front shows that final button with the details filled in, you have arrived. Never leave that screen to collect more details: finish with "done" (or "ask", if the goal says to ask first) reporting everything the screen shows, and name any requested detail that is not on it as "not shown on the final screen".
 Main goal first, extras last: do the part the owner asked for (create, send, set) before optional details such as a reminder, description or colour, and give any one detail at most two tries.
 If a tap does nothing, that thing is not tappable: do not tap it again. Look in the element list for a [clickable] control next to it (a remove or X button, an add button, an arrow) and use that.
 If a detail still cannot be set, save or finish the main goal anyway, then finish with "done" saying exactly what could not be set. Never spend more than a few actions on one detail.
@@ -123,6 +125,21 @@ def oscillating(acts: list[dict]) -> bool:
 DEAD_TAP_RADIUS = 60  # screenshot pixels: two taps this close are the same spot
 STUCK_HINT_AT = 4     # unchanged actions before the prompt tells the worker to give up on the detail and finish
 STUCK_LIMIT = 8       # unchanged actions in a row: stop instead of burning the whole step budget on a dead screen
+# Going in circles: the screen changes after every action, but only back to screens already seen (a form that will not open, a row swiped back and forth).
+# Tuned on the saved runs of 9 Dec: the failed calendar runs stop at steps 14 and 23 (of 25 and 26), the looping booking run at 31; no passing run gets a hint.
+REVISIT_DIFF = 4.0   # mean grey-level difference (half-size signatures) under which a screen counts as one seen before
+STALE_HINT_AT = 6    # moves in a row that showed no new screen: the prompt tells the worker to stop going in circles
+STALE_LIMIT = 12     # ...and the task stops
+SEEN_KEEP = 24       # recent screens remembered for this
+MOVES = ("tap", "scroll", "swipe", "key", "type", "intent", "open_app", "open_url", "open_settings", "rotate")
+OWNER_ACTS = ("ask", "need_info", "handoff", "need_secret", "request_otp", "type_secret")  # the owner answered: the next screens may well be the same ones, with new information
+
+
+def stale_count(prev: int, last_act: str | None, new_screen: bool) -> int:
+    """Moves in a row since a screen not seen before. Waiting neither counts nor resets; the owner stepping in resets."""
+    if new_screen or last_act in OWNER_ACTS:
+        return 0
+    return prev + 1 if last_act in MOVES else prev
 
 
 def dead_tap(acts: list[dict], unchanged: int) -> str:
@@ -189,7 +206,7 @@ def parse_action(text: str) -> dict:
 
 
 def build_prompt(goal: str, history: list[str], elements, scale: float, unchanged: int, acts: list[dict],
-                 keyboard: bool = False, secrets: list[str] | None = None, landscape: bool = False) -> str:
+                 keyboard: bool = False, secrets: list[str] | None = None, landscape: bool = False, stale: int = 0) -> str:
     listing = "\n".join(f"{e.id}: {e.label!r} at ({round(e.center[0] / scale)},{round(e.center[1] / scale)})"
                         f"{' [clickable]' if e.clickable else ''}{f' [{e.state}]' if getattr(e, 'state', '') else ''}"
                         for e in elements) or "(UI element list unavailable right now: use screenshot coordinates)"
@@ -206,6 +223,11 @@ def build_prompt(goal: str, history: list[str], elements, scale: float, unchange
     if unchanged >= STUCK_HINT_AT and not waiting:
         hint += ("\nSTOP: nothing has changed for several actions. Give up on this detail now: if the main goal is otherwise done, "
                  'save or finish it and answer with "done" saying exactly what you could not set; if not, use "fail" with the reason.')
+    if stale >= STALE_HINT_AT and not waiting:
+        hint += (f"\nSTOP GOING IN CIRCLES: your last {stale} actions only brought back screens you had already seen. Do not repeat them. "
+                 'If you are on the final screen of the goal or the main goal is done, finish with "done" and say what the screen shows and what it does not. '
+                 'If something you cannot change blocks it (no account or sign-in, a missing app or permission, a form that will not open), use "fail" and name it. '
+                 f"Otherwise ask the owner. The task stops after {STALE_LIMIT} such actions.")
     if ping_pong(acts):
         hint += ("\nWARNING: you keep tapping the same two controls one after the other and nothing improves. Stop: use a different route "
                  '(for example an "intent", or press back and start that part again), or finish the main goal and say what you could not do.')
@@ -251,6 +273,9 @@ def execute(device, act: dict, elements, scale: float, size: tuple[int, int]) ->
         return ("installed: " + ", ".join(found)) if found else f"no installed app matches '{act.get('query', '')}' (it is not installed)"
     elif kind == "intent":
         args, note = build_intent(str(act.get("kind", "")), act, getattr(device, "timezone", lambda: "UTC")())
+        if act["kind"] == "insert_event" and hasattr(device, "calendar_count") and device.calendar_count() == 0:
+            raise ValueError("this phone has no calendar account, so an event cannot be saved here. Do not open the calendar: use \"fail\" saying the owner must first "
+                             "sign in to a Google account on this phone (Settings > Passwords & accounts), or use a phone that has one")
         device.start_intent(args)
         if act["kind"] == "set_alarm" and hasattr(device, "next_alarm"):
             note += f"; next alarm on the phone: {device.next_alarm() or 'none found'}"
@@ -285,11 +310,29 @@ def execute(device, act: dict, elements, scale: float, size: tuple[int, int]) ->
         raise ValueError(f"unknown action type {kind!r}")
 
 
+def revisit_sig(sig: bytes) -> bytes:
+    """A half-size copy of a coarse signature: enough to recognise a screen seen before, and small enough to keep SEEN_KEEP of them in the run's state."""
+    return Image.frombytes("L", SIG_SIZE, sig).resize((SIG_SIZE[0] // 2, SIG_SIZE[1] // 2)).tobytes()
+
+
+def label_key(elements) -> str:
+    """What the screen says, without where: typing into a field or a list that really moved gives a new key even when the picture barely changes."""
+    return hashlib.sha1("\n".join(sorted(e.label or "" for e in elements)).encode()).hexdigest()[:16]
+
+
+def is_new_screen(sig: bytes, key: str, seen: list[bytes], seen_keys: list[str]) -> bool:
+    """A screen not seen before: new words on it, or a picture unlike every recent one."""
+    return key not in seen_keys or all(coarse_diff(sig, s) > REVISIT_DIFF for s in seen)
+
+
+SIG_SIZE = (48, 106)
+
+
 def _signature(png: bytes) -> Image.Image:
     """Small grayscale view of the screen without the status bar and gesture bar (clock, battery, cursor blinks)."""
     img = Image.open(io.BytesIO(png)).convert("L")
     w, h = img.size
-    return img.crop((0, int(h * 0.06), w, int(h * 0.94))).resize((48, 106))
+    return img.crop((0, int(h * 0.06), w, int(h * 0.94))).resize(SIG_SIZE)
 
 
 ANIMATED_SAME = 4.0  # mean grey-level difference of two coarse frames still counted as "the same screen" while the app animates all the time

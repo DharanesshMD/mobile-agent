@@ -24,12 +24,18 @@ from agent import cloudtools, gamepolicy
 from agent.device import Element
 from agent.config import IMAGE_MODE, IMAGE_WIDTH
 from agent.config import CRASH_LIMIT, MAX_JOB_MINUTES, MAX_WAIT_S
-from agent.loop import ANIMATED_AFTER, ANIMATED_SAME, DEAD_TAP_RADIUS, GATES, STUCK_LIMIT, build_prompt, coarse, coarse_diff, execute, need_image, parse_action, rejection, shrink, system_prompt
+from agent.loop import ANIMATED_AFTER, ANIMATED_SAME, DEAD_TAP_RADIUS, GATES, SEEN_KEEP, STALE_HINT_AT, STALE_LIMIT, STUCK_LIMIT, build_prompt, is_new_screen, label_key, revisit_sig, stale_count, coarse, coarse_diff, execute, need_image, parse_action, rejection, shrink, system_prompt
 from agent.loop import settle as settle_screen
 
 
 MAX_BLOCKS = 3  # input refused by the game guard this many times in one task: the task ends instead of looping
 CRASH_PREFIX = "App keeps crashing: "  # the orchestrator recognises a failed task by this start and does not retry it
+STUCK_PREFIX = "Going in circles: "  # likewise: the same run again would only go round the same screens
+
+
+def circles(stale: int, thought: str) -> str:
+    return (f"{STUCK_PREFIX}the last {stale} actions only brought back screens it had already seen, so it stopped instead of repeating them."
+            + (f" Last thing it tried: {thought[:200]}" if thought else ""))
 
 
 def tap_sig(act: dict, elements: list) -> tuple | None:
@@ -59,6 +65,9 @@ class State(TypedDict, total=False):
     last_hash: str
     last_sig: bytes  # a coarse picture of the last screen, to see that an animated game screen did not really change
     unchanged: int
+    seen: list  # half-size signatures of the recent screens (revisit_sig), newest last
+    seen_keys: list  # what those screens said (label_key), in the same order
+    stale: int  # moves in a row that showed no screen not seen before (going in circles)
     obs: dict
     action: dict
     thought: str
@@ -123,6 +132,8 @@ def observe(state: State, config: RunnableConfig) -> dict:
         goal += f"\nOwner update: {note}"
     step_now, waits = state.get("step", 0), state.get("waits", 0)
     if step_now - waits >= c["max_steps"] or step_now >= c["max_steps"] * 4:  # waiting for a download is free, up to a hard cap
+        if state.get("stale", 0) >= STALE_HINT_AT:  # the budget ran out while going round the same screens: say so, so nobody retries the same run
+            return {"status": "failed", "answer": circles(state["stale"], state.get("thought", ""))}
         return {"status": "max_steps", "answer": "step budget exhausted"}
     if time.time() > c["deadline"]:
         return {"status": "max_steps", "answer": f"time budget exhausted ({round(c['max_minutes'])} min); the phone may still be working on it"}
@@ -166,12 +177,17 @@ def observe(state: State, config: RunnableConfig) -> dict:
     last_act = (state.get("acts") or [{}])[-1].get("type")
     if unchanged >= STUCK_LIMIT and last_act in ("tap", "scroll", "swipe", "key", "type"):  # inputs that should change the screen, and did not
         return {"status": "failed", "answer": f"The phone's screen did not change for {unchanged} actions in a row, so I stopped instead of repeating them. Those taps changed nothing."}
+    small_sig, key, seen, seen_keys = revisit_sig(sig), label_key(elements), state.get("seen", []), state.get("seen_keys", [])
+    stale = stale_count(state.get("stale", 0), last_act, is_new_screen(small_sig, key, seen, seen_keys))
+    seen, seen_keys = (seen + [small_sig])[-SEEN_KEEP:], (seen_keys + [key])[-SEEN_KEEP:]
+    if stale >= STALE_LIMIT:
+        return {"status": "failed", "answer": circles(stale, state.get("thought", ""))}
     # The image width is the portrait width; in landscape keep the same short side so the picture is not tiny.
     small, scale = shrink(png, c["image_width"] if h0 >= w0 else round(c["image_width"] * w0 / h0))
     step = state.get("step", 0) + 1
     send = need_image(c["image_mode"], step, elements, unchanged, state.get("acts", []), state.get("history", []))
     prompt = build_prompt(goal, state.get("history", []), elements, scale, unchanged, state.get("acts", []),
-                          getattr(dev, "keyboard_open", False), c["secrets"].labels() if c.get("secrets") else None, landscape=w0 > h0)
+                          getattr(dev, "keyboard_open", False), c["secrets"].labels() if c.get("secrets") else None, landscape=w0 > h0, stale=stale)
     guard, guard_name = gamepolicy.blocked(fg), gamepolicy.app_name(fg) if gamepolicy.blocked(fg) else ""
     if not guard:  # a browser streaming a blocked game from a cloud-gaming site is the same account at risk
         web = gamepolicy.browser_page(fg, elements, (w0, h0), state.get("guard_name", "") if state.get("guard") and state.get("fg") == fg else "")
@@ -198,7 +214,7 @@ def observe(state: State, config: RunnableConfig) -> dict:
     said = rejection(elements, state.get("acts", []))
     if said and not refused:  # the screen refused what was entered: remember it, and which button submitted it, even after the dialog is dismissed
         refused = {"text": said, "sig": (state.get("last_taps") or [None])[-1]}
-    return {**crash_state, "rejected": refused or {}, "fg": fg, "guard": guard, "guard_name": guard_name, "site": site, "goal": goal, "step": step, "last_hash": digest, "last_sig": sig, "unchanged": unchanged,
+    return {**crash_state, "rejected": refused or {}, "fg": fg, "guard": guard, "guard_name": guard_name, "site": site, "goal": goal, "step": step, "last_hash": digest, "last_sig": sig, "unchanged": unchanged, "seen": seen, "seen_keys": seen_keys, "stale": stale,
             "obs": {"png": small, "send_image": send, "scale": scale, "size": (w0, h0), "elements": [asdict(e) for e in elements],
                     "prompt": prompt, "ms": ms}}
 

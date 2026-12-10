@@ -13,9 +13,10 @@ from agent.checks import KINDS, find_packages, run_check
 from agent.config import MAX_ACTIVE_PER_BOT, ORCHESTRATOR_MODEL, WORKER_MODEL
 from agent.db import Database
 from agent.escalate import SIMPLE_OPEN, Escalator, app_name
+from agent.watches import Watches
 from agent import names, logs, apkcheck, cloudtools, gamepolicy, images, museimage, options, reportsave, sensitive, websearch
 from agent.artifacts import Artifacts
-from agent.graph import CRASH_PREFIX
+from agent.graph import CRASH_PREFIX, STUCK_PREFIX
 from agent.moveapp import move_app
 from agent.remote import RemoteDevice
 from agent.hub import Hub
@@ -72,6 +73,7 @@ class Orchestrator:
         self._attempts: dict[str, list[tuple[str, str]]] = {}  # master bot id -> (bot id, goal) already tried for the current request
         self._explain_only: set[str] = set()  # master bots that used up their reroutes: they may only explain now
         self._summarize: set[str] = set()  # master bots that moved an app or rerouted a task: when the handed-over task finishes, Master gives the owner the final answer
+        self.watches = Watches(db, self)  # blocked tasks that start by themselves once the owner has fixed the blocker (agent/watches.py)
         self.escalator = Escalator(self)  # an app that cannot run on a phone is tried on the others, in code (agent/escalate.py)
         self._system = (PROMPTS / "orchestrator.md").read_text()
         self._worker_system = (PROMPTS / "worker_request.md").read_text()
@@ -197,7 +199,10 @@ class Orchestrator:
         if mine:
             parts.append("This bot's phone tasks right now, oldest first (the phone does one task at a time):\n" +
                          "\n".join(f"- {j['id']} [{j['status']}] {j['goal'][:100]}" + (f" (waits for {j['after']})" if j["after"] else "") for j in mine) +
-                         "\nIf the owner's new message changes, adds to or cancels one of these, use steer_task or stop_task. Never add a task that repeats one listed here. "
+                         ("\nA [parked] task is paused on its open card: it carries on by itself as soon as the owner answers that card (point them to it), and stop_task drops it. "
+                          "Never start it again yourself." if any(j["status"] == "parked" for j in mine) else "") +
+                         "\nIf the owner's new message changes or cancels one of these SAME tasks, use steer_task or stop_task. A request for something else, even one that starts with "
+                         "\"also\", is a new mobile_task: it queues behind these and gets the phone within about two minutes if the task in front waits on the owner. Never add a task that repeats one listed here. "
                          "A different task goes in with mobile_task and queues behind these; if it needs an earlier task to succeed first, give that task's id as \"after\".")
         else:
             parts.append("No phone job is running for this bot right now. Never say a task is in progress or that you are 'already on it'; "
@@ -385,6 +390,9 @@ class Orchestrator:
             if kind == "ask_user":
                 self.make_item(bot_id, None, act)
                 return
+            if kind == "resume_when":
+                self._resume_when(bot_id, act)
+                return
             if kind == "web_options":
                 self.web_options(bot_id, str(act.get("query", "")), str(act.get("goal", "")))
                 return
@@ -503,6 +511,16 @@ class Orchestrator:
         if dev is None:
             return f"error: {names.SECOND} is not set up on this computer"
         return dev, lc, names.SECOND
+
+    def _resume_when(self, bot_id: str, act: dict) -> None:
+        """The task is blocked by something only the owner can do on the phone: remember it and start it by itself once a phone check passes."""
+        check = act.get("check") if isinstance(act.get("check"), dict) else {}
+        try:
+            self.watches.add(bot_id, check, str(act.get("goal", "")))
+        except ValueError as e:
+            self.post(bot_id, f"I couldn't set that up to continue by itself ({e}). Tell me when it's ready and I'll start it.")
+            return
+        self.post(bot_id, str(act.get("say", "")).strip() or "Once that's done on the phone, I'll carry on by myself; you don't need to ask again.")
 
     def _phone_check(self, bot_id: str, act: dict) -> str:
         """Read a fact straight from a phone (app installed, Google account signed in, app in front) so a task's result can be checked, not trusted.
@@ -645,6 +663,8 @@ class Orchestrator:
         try:
             if kind == "routine_create":
                 r = self.routines.add(bot_id, str(act.get("name", "")), str(act.get("prompt", "")), act.get("schedule") or {})
+                if r.get("duplicate"):
+                    return f"already set: '{r['name']}' ({describe(r['schedule'])}) existed, so nothing new was created; do not tell the owner you set it again"
                 return f"created '{r['name']}' ({describe(r['schedule'])}); tell the owner it is set, and name any part of its prompt you have no way to read (no connected app lists it, or the phone may not have the app signed in)"
             rows = self.db.routines(bot_id)
             if kind == "routine_list":
@@ -830,7 +850,8 @@ class Orchestrator:
         if kind == "knowledge_save":
             text = str(act.get("text", "")).strip()[:2000]
             share = str(act.get("share", "")).lower() in ("true", "1", "yes")
-            kid = self.db.knowledge.add(text, kind="note", visibility="bots" if share else "private", bot_id=bot_id, title=str(act.get("title", ""))[:120])
+            title = str(act.get("title", "")).strip() or " ".join(text.split("\n", 1)[0].split()[:10])  # a note always has a name to find it by
+            kid = self.db.knowledge.add(text, kind="note", visibility="bots" if share else "private", bot_id=bot_id, title=title[:120])
             return "error: nothing to save" if kid is None else f"saved as #{kid} ({'shared with your other bots' if share else 'private to you'})"
         if count > MAX_LOOKUPS_PER_TURN:
             return "error: lookup limit for this turn reached; answer with what you have"
@@ -1020,6 +1041,10 @@ class Orchestrator:
         raise ValueError("I can't find that picture. Attach it again and ask me to edit it.")
 
     def _do_make_image(self, bot_id: str, prompt: str, src: str, size: str, caption: str) -> None:
+        with logs.bind(bot=bot_id):  # its own thread: say whose picture it is in the log and the spend ledger
+            self._make_image_now(bot_id, prompt, src, size, caption)
+
+    def _make_image_now(self, bot_id: str, prompt: str, src: str, size: str, caption: str) -> None:
         try:
             client = getattr(self, "image_client", None) or museimage.MuseImage()
             label = ""
@@ -1212,11 +1237,15 @@ class Orchestrator:
                 "do not offer to play it another way.")
 
     def job_finished(self, bot_id: str, job: dict) -> None:
+        if job["status"] == "parked":  # paused on an open card, not finished: say so plainly (no model turn) and wait for the answer
+            self.post(bot_id, job["result"])
+            return
         if self.escalator.owns(job["id"]):  # a task the escalation chain started on the owner's own phone: the chain decides what comes next
             self.escalator.job_done(job)
             return
         master_id = self.delegated.pop(job["id"], None)
         crashed = job["status"] == "failed" and job["result"].startswith(CRASH_PREFIX)
+        circling = job["status"] == "failed" and job["result"].startswith(STUCK_PREFIX)  # the worker went round the same screens: the same run again would too
         policy = job["status"] == "denied" and job["result"].startswith(gamepolicy.POLICY_PREFIXES)  # the game guard refused to play (or to type on a third-party site)
         if master_id:
             bot = self.db.get_bot(bot_id) or {"name": "A bot"}
@@ -1266,6 +1295,9 @@ class Orchestrator:
                     app = app_name(job["goal"], m.group(1))
                     self.escalator.start(asker, m.group(1), job["goal"], failed, f"{app} crashed on {self.escalator._label(failed)}, so I'm trying your other phones.")
                     return
+        if circling:
+            self._retries[bot_id] = MAX_AUTO_RETRIES
+            self.db.memory_add(bot_id, f"Task failed: {job['goal']} -> {result}")
         if status == "skipped":
             self._turn_with(bot_id, f"A queued phone task was skipped, because the task before it did not finish. Goal: {job['goal']}. {result}. "
                                     "Tell the owner in one sentence that it did not run and why, and offer to retry the earlier task first.", result)
@@ -1275,10 +1307,16 @@ class Orchestrator:
                 "(for example an install that was only tapped, or a sign-in the worker did not confirm), check with phone_check (app_installed, account or foreground) "
                 "before you say so. Then tell the owner in one or two sentences using reply: plainly whether it worked, partly worked or failed. "
                 "If the report lists several items (notifications, apps, results), put them as a short intro line and one \"- \" bullet per item instead of one long sentence. "
-                "If it failed or is incomplete for a fixable reason you may start ONE retry with a clearer goal (mobile_task), and say that you are retrying.")
+                "If it failed or is incomplete for a fixable reason you may start ONE retry with a clearer goal (mobile_task), and say that you are retrying. "
+                "If it failed because of something only the owner can do on the phone (sign in to a Google account, install an app), do not retry: tell them that one thing "
+                "and use resume_when with the same goal, so it carries on by itself once they have done it.")
         if crashed:
             note += (" The app crashed on its own several times, so do NOT start a retry and do NOT promise to try again. Tell the owner plainly that this app "
                      "crashes on the phone and why (see the report), and offer an alternative only if one really exists (for example running it on another phone). Do not invent one.")
+        if circling:
+            note += (" The worker stopped because it kept going round the same screens, so do NOT start a retry and do NOT promise to try again. "
+                     "Tell the owner plainly what it was stuck on (see the report) and what would unblock it if that is clear (for example signing in to an account on the phone), "
+                     "then ask how they want to go on.")
         if status == "max_steps":
             note += (" The worker ran out of its step or time budget, so the task is probably only partly done (a long download or install may still be running on the phone). "
                      "Check the real state with phone_check, and if the goal is not met start ONE retry that continues from where the phone is now, saying that you are continuing.")
@@ -1296,7 +1334,7 @@ class Orchestrator:
 
     def _turn_with(self, bot_id: str, note: str, fallback: str, routine: str | None = None) -> None:
         """A system-note turn (a job finished or was skipped) under the bot's lock; if the model fails the owner still gets the plain outcome."""
-        with self._locks.setdefault(bot_id, threading.Lock()):
+        with self._locks.setdefault(bot_id, threading.Lock()), logs.bind(bot=bot_id):  # often on a fresh thread, which has no log context of its own
             self._finishing.add(bot_id)
             if routine:
                 self._origin[bot_id] = routine  # a retry of a routine's task still belongs to that routine

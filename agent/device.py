@@ -663,6 +663,17 @@ class Device:
         if "Error" in out:
             raise ValueError(out.strip().splitlines()[-1][:160])
 
+    def calendar_count(self) -> int | None:
+        """How many calendars the phone has (none without an account, and then no event can be saved); None when it cannot be read."""
+        try:
+            out = self._run("shell", "content", "query", "--uri", "content://com.android.calendar/calendars", "--projection", "_id").decode(errors="replace")
+        except Exception:
+            return None
+        if "No result found" in out:
+            return 0
+        rows = out.count("Row:")
+        return rows if rows else None
+
     def timezone(self) -> str:
         tz = self._run("shell", "getprop", "persist.sys.timezone").decode().strip()
         return tz or "UTC"

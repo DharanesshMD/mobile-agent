@@ -25,7 +25,7 @@ log = logging.getLogger("agent.install")
 PACKAGE = "ai.mobileagent.client"
 ACTIVITY = ".MainActivity"
 APK_PATH = "data/apk/mobile-agent.apk"
-CLASHING = {"emulator-5554", "localhost:5565", "127.0.0.1:5565", "[::1]:5565"}  # the shared emulator and Cloud phone 2
+CLASHING = {"emulator-5554", "localhost:5565", "127.0.0.1:5565", "[::1]:5565", "localhost:5575", "127.0.0.1:5575", "[::1]:5575"}  # Phone (the emulator, or LineageOS on 5575) and Cloud phone 2
 HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 LINK_RE = re.compile(r"^mobileagent://pair\?server=http://[0-9A-Za-z.:\[\]-]{3,80}&code=[A-Z0-9-]{4,20}$")
 STEPS = (("apk", "Check the app file"), ("install", "Install it on the phone"), ("restricted", "Allow it to use Accessibility (Android 13+ restricted settings)"),

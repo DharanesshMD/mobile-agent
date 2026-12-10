@@ -117,3 +117,50 @@ From a UX review of the web UI, the Android app and the server's messages; the t
 - Browser check on a throwaway copy (port 18000, own data dir, no key, no adb, no AVD): key banner, friendly reply, "No phone yet" card, reconnect after a real server restart without a page reload (new messages arrive live), nodes reused across renders, triple click on Approve sends one request.
 - APK builds (`./gradlew assembleDebug`). Not checked on a phone: the pill, the revoked flow and the disconnect dialog.
 - Not done (medium/low list): duplicate "Waiting for you" reminders, the password dead end, Connect dialog's USB section redraw, Take control keyboard trap, toast styling, Android pairing errors and the rest.
+
+## Follow-through: queue, clarification, finishing by itself (10 Dec 2026)
+Plan: ~/.claude/plans/concurrent-beaming-ritchie-of-d6dee077-a8ed-4baa-a858-c42311031407.md
+- [x] Park a task waiting on a question (ask/need_info) after 2 min when another task is queued, or at the 15-min mark; the card stays open; answering queues the continuation first in line; a "no" queues nothing; parked tasks drop after 24 h (agent/jobs.py, chat_api.py, orchestrator.py; tests/test_park.py)
+- [x] Queue order: carry-on tasks, then the owner's requests, then routine runs (JobManager._queue_order)
+- [x] resume_when: a task blocked on a Google sign-in or an app install starts by itself once the phone shows it, checked once a minute while the phone is awake, for up to a day (agent/watches.py; tests/test_watches.py)
+- [x] Prompt: clarify once up front (one card for everything a final screen needs), default and say the assumption for harmless choices; steer_task only for the same task
+- [x] Reminders: once_at (fires once, then removed) and weekday schedules; duplicate routines merged in code (agent/routines.py; tests/test_routines.py)
+- [x] Small fixes: 90 s first start for local MCP servers, note titles, prompt rules for source links, no invented numbers, connector before phone
+- [x] Diagnostics: `kill -USR1 <server pid>` dumps every thread's stack
+- [ ] Live: up-front clarification card and resume_when after a real Google sign-in (blocked: the Mac kept going into Maintenance Sleep on battery; needs the Mac plugged in or kept awake, and the owner's sign-in on Phone)
+- [ ] Alarm intent saves at once (SKIP_UI), so "ask before saving" is asked after the alarm exists: open the alarm screen instead when the owner wants to confirm first
+- [ ] Whole-call deadlines: a model or phone call can outlive its per-socket timeout when the computer sleeps (one search held a routine turn for 2.4 h)
+
+### Review
+Live (10 Dec, Phone on port 8001): a question left unanswered parked the task at 15 min with the card still open, and a "yes" hours later carried it on in 1 step (alarm confirmed on the phone, $0.02); a one-time reminder fired once at 00:29 and removed itself ($0.01); a weekday routine showed "weekdays at 09:00"; an "also ..." errand was queued as its own task after the steering fix; a declined parked text was not sent. Muse spend on 10 Dec: $0.33.
+
+## LineageOS as Phone, emulator optional (10 Dec 2026)
+Plan: ~/.claude/plans/concurrent-beaming-ritchie-of-d6dee077-a8ed-4baa-a858-c42311031407.md; docs: docs/lineage.md
+- [x] Spike: LineageOS 24.0 (Android 17) VM (community build, SHA-256 and GitHub attestation checked) boots headless with QEMU + hvf; adb, screenshots, taps, UI dump work; setup survives reboots
+- [x] Google apps: debug recovery + MindTheGapps sideload ("Install anyway?"); phone-shaped display (720x1600) needed, or Android 17 desktop windowing hides the setup wizard
+- [x] Power control: agent/lineagevm.py (sleep/wake 3 s, clean stop, TCP adb reconnect, lock screen off after boot); scripts/lineage-vm.sh refuses a second VM on the disk
+- [x] PHONE_BACKEND (lineage | emulator): LineageOS by default when installed; only the chosen phone starts; switching stops the other and restarts
+- [x] Guided one-click setup (agent/lineagesetup.py, agent/qmp.py, Setup page): downloads pinned and checked, recovery written offline, recovery keys and sideload automatic; the owner taps first-boot screens in a live view; finishes when adb answers
+- [x] Live: Settings read (Android 17), alarm 07:15 verified in the phone's alarm service, browser read example.com; switch to emulator and back (found and fixed: PHONE_BACKEND was not loaded at a cold start; the old phone kept running)
+- [ ] Owner: register the GSF ID at google.com/android/uncertified, then sign in to Google on the LineageOS phone
+- [ ] Not tested live end to end: a fresh guided setup from zero (it would wipe the working VM and re-download 1.7 GB)
+- [ ] LineageOS has no Messages or Chrome until installed from Play: texting and link checks stay on the emulator or a connected phone
+
+### Review
+Measured with `footprint`: emulator 2.46 GB / 15-20% idle CPU / 4.3 GB disk; LineageOS 1.8 GB / 2-6% / 2.1 GB; with Google apps 2.13 GB / 4-21% / about 2.6 GB. Google apps take most of the memory saving.
+
+## Server image: the app and both Android phones in one Docker image (Linux x86_64 + KVM, HTTPS) — 2026-12-11
+- [x] `scripts/server-check.sh`: preflight (KVM, Xen t2 detection with instance advice, CPU flags, memory, CPUs, Docker, disk, ports 80/443); tests with fake /proc, /dev/kvm, docker
+- [x] LineageOS arch-aware: `scripts/lineage-vm.sh` (aarch64+virt+edk2+hvf on the Mac; x86_64+q35+OVMF+KVM on Linux; LINEAGE_BASE overlays; clear refusal without KVM, exit 3; dry run for tests)
+- [x] `agent/lineagevm.py`: arch(), base(), utm(), set_up() (bundled disks count only after the first start, marker `setup-done`), qemu path per arch, pids match both QEMUs
+- [x] `agent/lineagesetup.py`: Linux+KVM supported, pinned x86_64 release, no Google apps on x86_64, nothing downloaded on the server image, marker written, emulator shut down when LineageOS becomes Phone
+- [x] Setup page: server wording, no Google-apps box on x86_64, Wi-Fi/real-phone steps hidden on the server image; host-emulator watcher off there
+- [x] Dockerfile: shared `base`; `runtime` unchanged in result; `server` target with the SDK (needs ACCEPT_ANDROID_SDK_LICENSE=yes, amd64 only) and LineageOS x86_64 (SHA-256 checked) in their own cached stages
+- [x] `docker/entrypoint.sh`: refuse without usable /dev/kvm (ALLOW_NO_KVM=1 = web only), ~/.android in the volume, AVD created once, PUBLIC_URL in the sign-in line
+- [x] `compose.server.yml` + `docker/Caddyfile`: /dev/kvm, KVM_GID, no app port, Caddy HTTPS on 80/443
+- [x] `scripts/server-deploy.sh`, `scripts/server-selftest.sh` + `docker/selftest.sh`; `docs/server.md`; links from README, docs/docker.md, docs/lineage.md
+- [ ] On a KVM server (owner runs, pastes output): deploy, self-test, LineageOS guided first start, one task per phone
+
+### Review
+- Full suite: 954 tests OK. Server image built on the Mac for linux/amd64 with stand-ins for the two phone stages (no SDK terms accepted on the owner's behalf; Mac disk 23 GB free): QEMU 10.0.13 + OVMF 4M present, runs as uid 10001, refuses without KVM (exit 1, message names the fix), ALLOW_NO_KVM=1 serves the web app, API 401 without token, Setup shows the server wording.
+- Not verified here: the real android-sdk and lineage stages (downloads + licence), booting either phone under KVM, HTTPS via Caddy with a real domain. Those are the server run.

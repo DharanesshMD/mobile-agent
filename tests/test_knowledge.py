@@ -575,5 +575,15 @@ class OwnerRoutes(unittest.TestCase):
         self.assertEqual(app.state.knowledge.stats()["total"], 0)
 
 
+class NoteTitles(unittest.TestCase):
+    def test_a_note_saved_without_a_title_is_named_after_its_first_line(self):
+        c, _, bot, app = setup(Spark())
+        orch = app.state.orch
+        orch._knowledge_tool(bot, "knowledge_save", {"text": "Ashen Crown campaign notes\nSession 1: the party met in Duskhollow."}, 0)
+        orch._knowledge_tool(bot, "knowledge_save", {"text": "Varric works for the Cult of Embers", "title": "Villains"}, 0)
+        titles = {h["title"] for h in orch.db.knowledge.search("Ashen Crown Varric", viewer=("bot", bot), limit=5)}
+        self.assertEqual(titles, {"Ashen Crown campaign notes", "Villains"})
+
+
 if __name__ == "__main__":
     unittest.main()

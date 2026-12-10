@@ -1470,7 +1470,7 @@ async function renderTab() {
     host.append(d);
     let rows = [];
     try { rows = await api(`/api/bots/${S.bot.id}/routines`); } catch {}
-    const when = (r) => r.schedule.daily_at ? "daily at " + r.schedule.daily_at : "every " + r.schedule.every_minutes + " min";
+    const when = (r) => r.when || (r.schedule.daily_at ? "daily at " + r.schedule.daily_at : "every " + r.schedule.every_minutes + " min");
     const box = el("div", "vault");
     for (const r of rows) {
       const row = el("div", "sec"), nm = el("div", "", r.name);

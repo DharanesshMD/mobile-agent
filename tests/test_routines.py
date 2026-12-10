@@ -29,6 +29,63 @@ class Schedules(unittest.TestCase):
         self.assertEqual(describe({"daily_at": "07:30"}), "daily at 07:30")
 
 
+class Reminders(unittest.TestCase):
+    def test_once_and_weekday_schedules_are_validated(self):
+        self.assertEqual(parse_schedule({"once_at": "2026-12-10 9:05"}), {"once_at": "2026-12-10 09:05"})
+        self.assertEqual(parse_schedule({"daily_at": "09:00", "days": ["Friday", "mon"]}), {"daily_at": "09:00", "days": ["mon", "fri"]})
+        self.assertEqual(parse_schedule({"daily_at": "09:00", "days": []}), {"daily_at": "09:00"})
+        for bad in ({"once_at": "tomorrow 9"}, {"once_at": "2026-13-01 09:00"}, {"daily_at": "09:00", "days": ["funday"]}):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_schedule(bad)
+
+    def test_weekdays_skip_the_weekend(self):
+        fri_evening = datetime(2026, 12, 11, 18, 0).astimezone().timestamp()  # a Friday
+        nxt = datetime.fromtimestamp(next_run({"daily_at": "09:00", "days": ["mon", "tue", "wed", "thu", "fri"]}, fri_evening))
+        self.assertEqual((nxt.strftime("%a"), nxt.day, nxt.hour), ("Mon", 14, 9))
+        self.assertEqual(describe({"daily_at": "09:00", "days": ["mon", "tue", "wed", "thu", "fri"]}), "weekdays at 09:00")
+        self.assertEqual(describe({"daily_at": "10:00", "days": ["sat", "sun"]}), "weekends at 10:00")
+        self.assertEqual(describe({"daily_at": "10:00", "days": ["mon", "wed"]}), "Mon, Wed at 10:00")
+
+    def test_a_reminder_fires_once_then_is_removed(self):
+        db, orch = Database(":memory:"), FakeOrch()
+        bot = db.create_bot("b")["id"]
+        at = datetime(2026, 12, 10, 9, 0).astimezone().timestamp()
+        now = [at - 600]
+        s = Scheduler(db, orch, clock=lambda: now[0])
+        r = s.add(bot, "stretch", "Remind the owner to stretch", {"once_at": "2026-12-10 09:00"})
+        self.assertEqual(describe(r["schedule"]), "once, Thu 10 Dec at 09:00")
+        self.assertEqual(s.tick(), 0)
+        now[0] = at + 1
+        self.assertEqual(s.tick(), 1)
+        until(lambda: orch.turns)
+        self.assertIn("Remind the owner to stretch", orch.turns[0][1])
+        until(lambda: db.get_routine(r["id"]) is None)
+        now[0] += 3600
+        self.assertEqual(s.tick(), 0)
+
+    def test_the_same_reminder_said_twice_is_kept_once(self):
+        db = Database(":memory:")
+        bot = db.create_bot("b")["id"]
+        s = Scheduler(db, FakeOrch(), clock=lambda: datetime(2026, 12, 10, 0, 24).astimezone().timestamp())
+        first = s.add(bot, "stretch reminder", "Remind the owner to stand up and stretch.", {"once_at": "2026-12-10 00:29"})
+        again = s.add(bot, "stretch", "remind the owner to  stand up and stretch.", {"once_at": "2026-12-10 00:30"})
+        self.assertTrue(again["duplicate"])
+        self.assertEqual(again["id"], first["id"])
+        other = s.add(bot, "water", "Remind the owner to drink water.", {"once_at": "2026-12-10 00:30"})
+        later = s.add(bot, "stretch again", "Remind the owner to stand up and stretch.", {"once_at": "2026-12-10 02:00"})
+        self.assertNotIn("duplicate", other)
+        self.assertNotIn("duplicate", later)
+        self.assertEqual(len(db.routines(bot)), 3)
+
+    def test_a_reminder_in_the_past_is_refused(self):
+        db = Database(":memory:")
+        bot = db.create_bot("b")["id"]
+        s = Scheduler(db, FakeOrch(), clock=lambda: datetime(2026, 12, 10, 12, 0).astimezone().timestamp())
+        with self.assertRaises(ValueError) as cm:
+            s.add(bot, "late", "x", {"once_at": "2026-12-10 09:00"})
+        self.assertIn("in the past", str(cm.exception))
+
+
 class FakeOrch:
     def __init__(self):
         self.turns, self.posts = [], []

@@ -89,7 +89,7 @@ class StdioTransport(unittest.TestCase):
             mcp.open_client({"transport": "stdio", "command": f"{sys.executable} -c pass"})  # open_client stops it again
 
     def test_silent_server_times_out(self):
-        c = mcp.StdioClient(f"{sys.executable} -c \"import time; time.sleep(30)\"", timeout=0.5)
+        c = mcp.StdioClient(f"{sys.executable} -c \"import time; time.sleep(30)\"", timeout=0.5, start_timeout=0.5)
         self.addCleanup(c.close)
         with self.assertRaisesRegex(mcp.McpError, "did not answer"):
             c.start()

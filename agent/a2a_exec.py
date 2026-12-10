@@ -23,7 +23,7 @@ POLL_S = 0.5
 STATUS_EVERY_S = 3.0
 MAX_SCREENSHOTS = 3
 
-PHONE_ACTIONS = {"mobile_task", "mobile_plan", "delegate_task", "check_apk", "move_app", "phone_check", "steer_task", "stop_task", "resume_task"}
+PHONE_ACTIONS = {"mobile_task", "mobile_plan", "delegate_task", "check_apk", "move_app", "phone_check", "steer_task", "stop_task", "resume_task", "resume_when"}
 NEVER_FOR_OUTSIDE = {"unpair_phone", "ask_bot", "request_secret", "vault_check", "routine_create", "routine_list", "routine_delete", "connector_call", "web_options"}
 LEFT = {"games": names.SECOND, "emulator": names.SHARED}
 

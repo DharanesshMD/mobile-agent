@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 RESERVED_NAMES = {"games", "emulator", "master", "phone", "shared", "default", "main"}
-CLASHING_SERIALS = {"emulator-5554", "localhost:5565", "127.0.0.1:5565", "[::1]:5565"}  # the shared emulator and Cloud phone 2
+CLASHING_SERIALS = {"emulator-5554", "localhost:5565", "127.0.0.1:5565", "[::1]:5565", "localhost:5575", "127.0.0.1:5575", "[::1]:5575"}  # Phone (the emulator, or LineageOS on 5575) and Cloud phone 2
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,19}$")
 SERIAL_RE = re.compile(r"^[\w.:\[\]-]{3,60}$")
 STATE_TTL = 10  # seconds a get-state answer is reused: the bot list is polled every few seconds

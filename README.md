@@ -16,7 +16,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/LICENSE-MIT-3fa66a?style=for-the-badge" alt="License: MIT">
   <img src="https://img.shields.io/badge/PYTHON-3.11%2B-3776AB?style=for-the-badge" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/TESTS-880%20PASSING-4cc38a?style=for-the-badge" alt="880 tests passing">
+  <img src="https://img.shields.io/badge/TESTS-954%20PASSING-4cc38a?style=for-the-badge" alt="954 tests passing">
   <img src="https://img.shields.io/badge/DOCKER-READY-2496ED?style=for-the-badge" alt="Docker ready">
   <img src="https://img.shields.io/badge/ANDROID-KOTLIN%20APP-3DDC84?style=for-the-badge" alt="Android app in Kotlin">
 </p>
@@ -140,6 +140,47 @@ Open that link. A **Setup** window opens by itself and walks you through the res
 
 Chat, memory, routines, the vault and A2A work with only the key. Details, ports, backups and what runs inside Docker: [docs/docker.md](docs/docker.md). Stop it with `docker compose down` (add `-v` to also delete its data).
 
+Without Compose, build and serve the same image by hand:
+
+```bash
+docker build -t mobile-agent .
+docker run -d --name mobile-agent -p 127.0.0.1:8000:8000 -p 8765:8765 -v mobile-agent-data:/app/data mobile-agent   # add -e META_API_KEY=... or --env-file .env
+docker logs mobile-agent                # the link with the token
+```
+
+### A2. Docker on a Linux server, Android phones inside the image
+
+The `server` image target holds the app **and** its phones: the Android 14 emulator with Google Play, and LineageOS 24 (Android 17, x86_64, no Google apps). Caddy serves it over HTTPS at your domain, so it works like the Mac. Full guide: [docs/server.md](docs/server.md).
+
+Before you start you need:
+- **An x86_64 Linux server with KVM (`/dev/kvm`).** Bare metal has it. On a cloud, use an instance with nested virtualization switched on: AWS m8i/c8i/r8i, GCP n2, or Azure Dv3. An AWS t2 cannot run the phones.
+- **The machine:** 4 vCPU and 16 GB of memory or more, about 40 GB of free disk, and Docker 24 or newer.
+- **Network:** ports 80 and 443 open, and a domain whose DNS A record points at the server.
+
+```bash
+git clone https://github.com/DharanesshMD/mobile-agent.git && cd mobile-agent
+bash scripts/server-check.sh                       # is this server able to run the phones? (changes nothing)
+bash scripts/server-deploy.sh agent.example.com    # asks you to accept the Android SDK terms, builds, starts, prints the sign-in link
+bash scripts/server-selftest.sh agent.example.com  # HTTPS, token, both phones boot, screenshots, memory and CPU
+```
+
+The deploy script runs these build and serve commands for you, or you can run them yourself:
+
+```bash
+# build the server image (x86_64 only; ACCEPT_ANDROID_SDK_LICENSE=yes means you accept https://developer.android.com/studio/terms)
+docker build --platform linux/amd64 --target server --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes -t mobile-agent:server .
+# serve it with HTTPS at your domain (the app is only reachable through Caddy on 80/443)
+KVM_GID=$(stat -c %g /dev/kvm) DOMAIN=agent.example.com ACCEPT_ANDROID_SDK_LICENSE=yes docker compose -f compose.server.yml up -d --build
+docker compose -f compose.server.yml logs mobile-agent | grep '#token='   # the sign-in link: https://agent.example.com/#token=...
+```
+
+Open the link, paste the Meta API key in **Setup**, and the emulator is the phone straight away. **Set up LineageOS** in the same window starts the lighter phone: you tap through its first-start screens in the page, then switch between the two phones there.
+
+Some things to know:
+- **Build time and size:** the first build takes 20 to 40 minutes and downloads about 4 GB. After that, a code change rebuilds in about a minute.
+- **Updates:** after a `git pull`, run `bash scripts/server-deploy.sh agent.example.com` again. Your data and phones stay in the `mobile-agent-data` volume.
+- **Never push `mobile-agent:server` to a public registry:** it holds Google's emulator under Google's terms.
+
 ### B. Native (Python)
 
 You need Python 3.11+, [uv](https://docs.astral.sh/uv/), and a Meta Model API key from [dev.meta.ai](https://dev.meta.ai).
@@ -156,13 +197,13 @@ Tasks that operate a phone need one of:
 
 | Phone | Setup |
 |---|---|
-| Phone | [docs/local-device.md](docs/local-device.md) (Android command-line tools, one AVD); the service starts and sleeps it |
+| Phone | Apple Silicon Mac: Setup > **LineageOS phone** sets up LineageOS 24 (Android 17) in a small VM, lighter than the emulator ([docs/lineage.md](docs/lineage.md)). Or the emulator: [docs/local-device.md](docs/local-device.md) (Android command-line tools, one AVD). The service starts and sleeps the one chosen in Setup |
 | Phone 2 | `bash scripts/virtual-android/setup.sh` once, then [docs/virtual-android.md](docs/virtual-android.md) |
 | Connected phones | [docs/real-phone-test.md](docs/real-phone-test.md) (the Mobile Agent app: scan a code or install from this computer) |
 
 ### Test it
 
-1. **Automated tests** (no phone and no key needed, about 3 minutes, 880 tests):
+1. **Automated tests** (no phone and no key needed, about 4 minutes, 954 tests):
    ```bash
    uv run python -m unittest discover -s tests
    ```
@@ -183,7 +224,7 @@ From [docs/qa-run-2026-10-31.md](docs/qa-run-2026-10-31.md) and [docs/virtual-an
 
 | What | Result |
 |---|---|
-| Unit and integration tests | 880, all passing; run them with the command under "Test it" |
+| Unit and integration tests | 954, all passing; run them with the command under "Test it" |
 | Live QA run, real models, through the UI | 10 of 12 scenarios pass (6 only after fixes made during the run), 1 partial (the Mobile Agent app on Phone), 1 measured only |
 | Phone step on Phone | median 4.3 s, p90 6.4 s (61 steps); model time about 2.9 s of it |
 | First chat reply | 1.3 to 3.8 s |

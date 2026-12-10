@@ -30,6 +30,8 @@ create table if not exists routines(id text primary key, bot_id text not null, n
   enabled integer not null default 1, next_run real, last_run real, created real, last_status text);
 create table if not exists connectors(id text primary key, kind text not null, name text not null, transport text not null, url text not null default '', command text not null default '',
   auth text not null default '{}', secret_label text, status text not null, tools text not null default '[]', error text not null default '', fails integer not null default 0, created real, updated real);
+create table if not exists watches(id text primary key, bot_id text not null, check_spec text not null, goal text not null, status text not null default 'open',
+  created real, last_check real);
 create virtual table if not exists memory using fts5(text, bot_id unindexed, created unindexed);
 """
 
@@ -262,11 +264,15 @@ class Database:
         return self.get_job(jid)
 
     def active_jobs(self, bot_id: str | None = None) -> list[dict]:
-        """Queued, running and waiting jobs, oldest first (all bots when `bot_id` is None)."""
-        where, args = "status in ('queued','running','waiting')", ()
+        """Queued, running, waiting and parked jobs, oldest first (all bots when `bot_id` is None)."""
+        where, args = "status in ('queued','running','waiting','parked')", ()
         if bot_id:
             where, args = where + " and bot_id=?", (bot_id,)
         return self._q(f"select * from jobs where {where} order by started", args)
+
+    def retarget_after(self, old: str, new: str) -> None:
+        """Queued jobs that waited for `old` wait for `new` instead (a paused task carried on as a new job)."""
+        self._x("update jobs set after=? where after=? and status='queued'", (new, old))
 
     def jobs(self, bot_id: str, limit: int = 20) -> list[dict]:
         return self._q("select * from jobs where bot_id=? order by started desc limit ?", (bot_id, limit))
@@ -343,7 +349,28 @@ class Database:
 
     def routine_busy(self, rid: str) -> bool:
         """Is a task started by this routine still queued, running or waiting?"""
-        return bool(self._q("select 1 from jobs where routine=? and status in ('queued','running','waiting') limit 1", (rid,)))
+        return bool(self._q("select 1 from jobs where routine=? and status in ('queued','running','waiting','parked') limit 1", (rid,)))
+
+    # watches: a blocked task that starts by itself once a check on the phone passes (agent/watches.py)
+    def watch_add(self, bot_id: str, check: dict, goal: str, created: float | None = None) -> dict:
+        wid = uuid.uuid4().hex[:10]
+        self._x("insert into watches(id,bot_id,check_spec,goal,status,created,last_check) values(?,?,?,?,'open',?,0)", (wid, bot_id, json.dumps(check), goal, created or time.time()))
+        return self.get_watch(wid)
+
+    def get_watch(self, wid: str) -> dict | None:
+        w = self._one("select * from watches where id=?", (wid,))
+        if w:
+            w["check"] = json.loads(w.pop("check_spec"))
+        return w
+
+    def watches_open(self, bot_id: str | None = None) -> list[dict]:
+        rows = self._q("select id from watches where status='open'" + (" and bot_id=?" if bot_id else "") + " order by created", (bot_id,) if bot_id else ())
+        return [self.get_watch(r["id"]) for r in rows]
+
+    def watch_update(self, wid: str, **fields) -> None:
+        sets = {k: v for k, v in fields.items() if k in ("status", "last_check")}
+        if sets:
+            self._x(f"update watches set {', '.join(f'{k}=?' for k in sets)} where id=?", (*sets.values(), wid))
 
     def routines_due(self, now: float) -> list[dict]:
         return self._q("select * from routines where enabled=1 and next_run<=?", (now,))

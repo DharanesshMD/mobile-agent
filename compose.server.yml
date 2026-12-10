@@ -1,0 +1,47 @@
+# Mobile Agent on a Linux server, with its Android phones inside and HTTPS at your domain (docs/server.md).
+# Easiest: bash scripts/server-deploy.sh agent.example.com     (checks the server, then runs this file)
+# By hand:  KVM_GID=$(stat -c %g /dev/kvm) DOMAIN=agent.example.com ACCEPT_ANDROID_SDK_LICENSE=yes docker compose -f compose.server.yml up -d --build
+services:
+  mobile-agent:
+    build:
+      context: .
+      target: server
+      platforms: [linux/amd64]
+      args:
+        ACCEPT_ANDROID_SDK_LICENSE: ${ACCEPT_ANDROID_SDK_LICENSE:-no}   # yes = you accept https://developer.android.com/studio/terms (the image holds Google's emulator)
+    image: mobile-agent:server
+    platform: linux/amd64
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false          # META_API_KEY can go here, or be pasted on the Setup page
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?set DOMAIN to the domain name that points at this server}
+    devices:
+      - /dev/kvm:/dev/kvm        # the server's hardware virtualization: both phones need it
+    group_add:
+      - "${KVM_GID:?set KVM_GID to the server's kvm group id: stat -c %g /dev/kvm}"
+    # no ports: the web app is reached only through the HTTPS proxy below
+    volumes:
+      - mobile-agent-data:/app/data   # settings, vault, chats, and the phones' own disks: rebuilding the image keeps them
+    stop_grace_period: 60s       # time for Android to shut down cleanly
+
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [mobile-agent]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"                  # Let's Encrypt checks the domain on port 80, then HTTP redirects to HTTPS
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data         # the HTTPS certificate: kept, so a restart does not ask Let's Encrypt again
+      - caddy-config:/config
+
+volumes:
+  mobile-agent-data:
+  caddy-data:
+  caddy-config:

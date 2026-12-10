@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from agent import cloudtools, names, report as report_mod, reportsave
+from agent import cloudtools, logs, names, report as report_mod, reportsave
 from agent.artifacts import Artifacts
 from agent.checks import run_check
 from agent.config import HANDOFF_IDLE_S, HOLD_IDLE_MIN, OWNER_WAIT_MIN, WORKER_MODEL
@@ -26,7 +26,11 @@ from agent.remote import RemoteDevice
 log = logging.getLogger("agent.jobs")
 from agent.vault import SecretUse, Vault
 
-ACTIVE = ("queued", "running", "waiting")
+ACTIVE = ("queued", "running", "waiting", "parked")  # "parked": paused on an open card, the phone given to the next task (see _park)
+PARKABLE = ("ask", "need_info")  # questions that do not need the screen kept as it is (a handover, a code or a secret does)
+PARK_AFTER_S = 120  # a question unanswered this long gives the phone to a task queued behind it
+PARK_MAX_S = 24 * 3600  # a parked task whose card is still unanswered after this is dropped (every waiting state has a timeout)
+PICTURES_NOTE = "\nThe owner's picture(s) are already on this phone"
 PHONE_ERROR_WORDS = ("adb", "device offline", "device not found", "no devices", "uiautomator", "connection refused", "timed out")
 
 
@@ -61,6 +65,8 @@ class JobRun:
         self.target = job.get("target") or ""  # "" is the shared emulator, "virtual:games" Cloud phone 2, "phone:<id>" the owner's real phone
         self.lane = self.target  # one running job per lane
         self.timed_out = False
+        self.parked_item: dict | None = None  # the open card this job was paused on (see JobManager._park)
+        self.priority = 1  # 0: a parked task carrying on after the owner answered; 1: the owner's own request; 2: a routine run
         self.status_msg_id = status_msg_id
         self.cancel = threading.Event()
         self.resume = threading.Event()
@@ -72,9 +78,11 @@ class JobRun:
 class JobManager:
     def __init__(self, db: Database, hub: Hub, device, model_factory, data_dir: str | Path = "data",
                  settle: float = 0.4, max_steps: int = 25, external_busy=None, vault: Vault | None = None,
-                 owner_wait_s: float = OWNER_WAIT_MIN * 60, hold_idle_s: float = HOLD_IDLE_MIN * 60, phone_retries: int = 1, handoff_idle_s: float = HANDOFF_IDLE_S):
+                 owner_wait_s: float = OWNER_WAIT_MIN * 60, hold_idle_s: float = HOLD_IDLE_MIN * 60, phone_retries: int = 1, handoff_idle_s: float = HANDOFF_IDLE_S,
+                 park_after_s: float = PARK_AFTER_S, park_max_s: float = PARK_MAX_S):
         self.db, self.hub, self.device, self.model_factory = db, hub, device, model_factory
         self.owner_wait_s, self.hold_idle_s, self.phone_retries = owner_wait_s, hold_idle_s, phone_retries
+        self.park_after_s, self.park_max_s = park_after_s, park_max_s
         self.handoff_idle_s, self._input_at = handoff_idle_s, {}  # _input_at: when the owner last really touched or typed on each lane's phone
         self.data_dir, self.settle, self.max_steps = Path(data_dir), settle, max_steps
         self.external_busy = external_busy or (lambda: False)
@@ -165,7 +173,7 @@ class JobManager:
                 msg = self.db.add_message(j["bot_id"], "assistant", "text", f"I was interrupted by a restart and did not finish: {j['goal']}\nAsk me again and I'll start it over.")
                 self.hub.publish(j["bot_id"], {"type": "message", "message": msg})
         for it in self.db.open_items():
-            if it["job_id"]:
+            if it["job_id"] and (self.db.get_job(it["job_id"]) or {}).get("status") != "parked":  # a parked task's card stays answerable across a restart
                 self.db.close_item(it["id"], "cancelled")
                 if it["message_id"]:
                     m = self.db.get_message(it["message_id"])
@@ -179,6 +187,7 @@ class JobManager:
                 continue
             msg = self.db.add_message(j["bot_id"], "assistant", "status", "Waiting for the phone…", {"job_id": j["id"]})
             self.runs[j["id"]] = jr = JobRun(j, msg["id"])
+            jr.priority = 2 if j.get("routine") else 1
             self._pending.append(jr)
         self._announce_queue()
 
@@ -254,7 +263,7 @@ class JobManager:
 
     # --- submit and cancel ---------------------------------------------------------------------------------------
     def submit(self, bot_id: str, goal: str, after: str | None = None, verify: dict | None = None, routine: str | None = None, files: list[str] | None = None,
-               report: str | None = None) -> dict:
+               report: str | None = None, priority: int | None = None) -> dict:
         """Queue a phone job. With `after` (a job id) it waits for that job to finish successfully and is skipped if it does not.
         With `verify` (a phone check) the worker's "done" only counts if the phone really shows it."""
         target = self.lane_of(bot_id)  # a phone's bot only ever works on that phone, and no other bot ever uses it
@@ -262,6 +271,7 @@ class JobManager:
         msg = self.db.add_message(bot_id, "assistant", "status", "Waiting for the phone…" if self.busy(target) or after else "Starting…", {"job_id": job["id"]})
         self.hub.publish(bot_id, {"type": "message", "message": msg})
         jr = JobRun(job, msg["id"])
+        jr.priority = priority if priority is not None else 2 if routine else 1
         self.runs[job["id"]] = jr
         with self._cv:
             self._pending.append(jr)
@@ -274,6 +284,10 @@ class JobManager:
     def cancel(self, job_id: str) -> bool:
         jr = self.runs.get(job_id)
         if not jr:
+            job = self.db.get_job(job_id)
+            if job and job["status"] == "parked":  # paused on a card: nothing runs, so close the card and the task here
+                self._close_parked(job, "cancelled", "cancelled", "Stopped while it was paused.")
+                return True
             return False
         log.info("cancel requested job=%s", job_id)
         jr.cancel.set()
@@ -299,6 +313,10 @@ class JobManager:
         """Pass an owner update to a queued or running job. The worker sees it before its next step."""
         jr = self.runs.get(job_id)
         note = " ".join(note.split())[:500]
+        job = self.db.get_job(job_id) if not jr else None
+        if note and job and job["status"] == "parked":  # the continuation starts from the stored goal, so the update goes there
+            self.db.update_job(job_id, goal=f"{job['goal']}\nOwner update: {note}")
+            return True
         if not jr or not note:
             return False
         jr.notes.append(note)
@@ -371,12 +389,16 @@ class JobManager:
             return "run"
         return "wait" if dep["status"] in ACTIVE else "skip"
 
+    def _queue_order(self, lane: str) -> list[JobRun]:
+        """A lane's queued jobs in the order they get the phone: a paused task carrying on, then the owner's requests, then routine runs; oldest first within each."""
+        return sorted((r for r in self._pending if r.lane == lane), key=lambda r: r.priority)
+
     def _take_next(self, lane: str = "") -> JobRun:
         """Block until a queued job of this lane can run and claim it (the oldest runnable one, so a job waiting on a dependency never blocks the others)."""
         while True:
             skipped, pick = [], None
             with self._cv:
-                for jr in [r for r in self._pending if r.lane == lane]:
+                for jr in self._queue_order(lane):
                     v = self._verdict(jr)
                     if v == "skip":
                         skipped.append(jr)
@@ -429,7 +451,8 @@ class JobManager:
         while True:
             jr = self._take_next(lane)
             try:
-                self._execute(jr)
+                with logs.bind(bot=jr.bot_id, job=jr.job_id):  # every log line and spend-ledger row of the task says whose it is
+                    self._execute(jr)
             except Exception as e:  # never let the worker thread die, and never leave the chat showing "working" for a task that is gone
                 log.error("job %s crashed (%s)", jr.job_id, type(e).__name__, exc_info=True)
                 job = self.db.get_job(jr.job_id)
@@ -535,6 +558,9 @@ class JobManager:
                 status, result = "failed", f"The worker reported done, but the check on the phone failed: {detail}. Worker said: {result}"[:500]
         if jr.timed_out:
             status, result = "failed", f"Timed out after {round(self.owner_wait_s / 60)} min waiting for the owner. The task was stopped and the phone released."
+        if jr.parked_item:
+            status, result = "parked", ("I paused this task while you decide: the card above stays open, and I'll carry on as soon as you answer it. "
+                                        + ("Meanwhile the phone is doing the next task." if self._others_queued(jr) else "Meanwhile the phone is free for anything else."))
         job = self.db.update_job(jr.job_id, status=status, ended=time.time(), result=result, trace_dir=str(trace))
         log.log(logging.INFO if status == "done" else logging.WARNING, "finished job=%s bot=%s status=%s in %.0fs result=%s", jr.job_id, jr.bot_id, status, (job or {}).get("ended", time.time()) - ((job or {}).get("started") or time.time()), (result or "")[:160])
         if jr.target != "phone" and not jr.target.startswith("phone:") and hasattr(device, "third_party_packages"):  # remember what is installed while the phone is awake
@@ -593,7 +619,7 @@ class JobManager:
     def _close_items(self, jr: JobRun) -> None:
         """Cards left open when a job ends (for example after cancel) must not stay clickable."""
         for it in self.db.open_items(jr.bot_id):
-            if it["job_id"] == jr.job_id:
+            if it["job_id"] == jr.job_id and not (jr.parked_item and it["id"] == jr.parked_item["id"]):  # the card a parked task waits on stays open
                 self.db.close_item(it["id"], "cancelled")
                 m = self.db.get_message(it["message_id"]) if it["message_id"] else None
                 if m:
@@ -630,7 +656,7 @@ class JobManager:
         self.db.update_job(jr.job_id, status="waiting")
         self._set_status(jr, "Waiting for you")
         self._announce_queue()  # tasks queued behind this one now say they are waiting for the owner
-        self._wait_for_owner(jr, item, watch_phone=(kind == "handoff"))
+        self._wait_for_owner(jr, item, watch_phone=(kind == "handoff"), parkable=kind in PARKABLE)
         jr.pending_item = None
         if not jr.cancel.is_set():
             self.db.update_job(jr.job_id, status="running")
@@ -638,14 +664,17 @@ class JobManager:
             self._announce_queue()
         return jr.resume_value
 
-    def _wait_for_owner(self, jr: JobRun, item: dict, watch_phone: bool = False) -> None:
+    def _wait_for_owner(self, jr: JobRun, item: dict, watch_phone: bool = False, parkable: bool = False) -> None:
         """Block until the card is answered. For a handover the owner does not have to press Done: if they touched or typed on the phone and then left it alone for
         handoff_idle_s, the step counts as finished and the task goes on (the worker looks at the screen next, and hands over again if the step is not really done)."""
         started, deadline = time.time(), time.time() + self.owner_wait_s
         while True:
             left = deadline - time.time()
             if left <= 0:
-                self._expire(jr, item)
+                (self._park if parkable else self._expire)(jr, item)
+                return
+            if parkable and time.time() - started >= self.park_after_s and self._others_queued(jr):
+                self._park(jr, item)
                 return
             if jr.resume.wait(min(1.0, left)):
                 return
@@ -668,6 +697,63 @@ class JobManager:
         self.release_control(jr.lane)  # they are no longer driving the phone
         self.orch.post(jr.bot_id, "I saw you finish on the phone and stop, so I'm continuing the task now.")
         log.info("handoff finished by the owner (noticed) job=%s", jr.job_id)
+
+    def _others_queued(self, jr: JobRun) -> bool:
+        with self._cv:
+            return any(r.lane == jr.lane and r.after != jr.job_id for r in self._pending)
+
+    def _park(self, jr: JobRun, item: dict) -> None:
+        """Pause on an open question: the run stops, the card stays answerable, and the phone goes to the next task. unpark() carries on when the owner answers."""
+        jr.parked_item = item
+        jr.resume_value = {"cancelled": True}
+        jr.cancel.set()
+        log.info("parked job=%s on item=%s", jr.job_id, item["id"])
+
+    def unpark(self, job: dict, item: dict, answer: dict, label: str) -> dict | None:
+        """The owner answered the card of a parked task: queue its continuation first in line (or, for a "no" to an approval, drop it). Returns the new job, if any."""
+        question = str(item["payload"].get("question", ""))[:300]
+        base = job["goal"].split(PICTURES_NOTE, 1)[0]
+        if answer.get("approved") is False:
+            self.db.update_job(job["id"], status="declined", ended=time.time(), result=f"The owner declined: {question}")
+            self.orch.post(job["bot_id"], "OK, I left it as it is and did not go ahead.")
+            return None
+        if "approved" in answer:
+            carry = (f"\nThe owner already approved exactly this: '{question}'. Continue from where the phone is now (the screen may have changed while the task was paused, "
+                     "so reopen what you need). If what you are about to do matches it, go ahead without asking again; if anything differs, ask again.")
+        else:
+            carry = (f"\nThe owner answered '{question}': {label}. Continue from where the phone is now (the screen may have changed while the task was paused, "
+                     "so reopen what you need).")
+        files = json.loads(job["files"]) if isinstance(job.get("files"), str) else job.get("files")
+        verify = json.loads(job["verify"]) if isinstance(job.get("verify"), str) else job.get("verify")
+        new = self.submit(job["bot_id"], base + carry, verify=verify, routine=job.get("routine"), files=files, report=job.get("report"), priority=0)
+        self.db.update_job(job["id"], status="continued", ended=time.time(), result=f"Continued as job {new['id']} after the owner answered.")
+        self.db.retarget_after(job["id"], new["id"])  # tasks that waited for the paused one now wait for its continuation
+        with self._cv:
+            for r in self._pending:
+                if r.after == job["id"]:
+                    r.after = new["id"]
+        if self.orch and job["id"] in getattr(self.orch, "delegated", {}):  # Master still hears how a task it handed over ends
+            self.orch.delegated[new["id"]] = self.orch.delegated.pop(job["id"])
+        return new
+
+    def sweep_parked(self, now: float | None = None) -> int:
+        """Drop parked tasks whose card has been unanswered for park_max_s. Returns how many."""
+        now = now or time.time()
+        old = self.db._q("select * from jobs where status='parked' and ended < ?", (now - self.park_max_s,))
+        for job in old:
+            self._close_parked(job, "expired", "failed", f"No answer within {round(self.park_max_s / 3600)} h, so I dropped this task: {job['goal'][:100]}. Ask me again when you want it.")
+        return len(old)
+
+    def _close_parked(self, job: dict, card_status: str, job_status: str, say: str) -> None:
+        for it in self.db.open_items(job["bot_id"]):
+            if it["job_id"] == job["id"]:
+                self.db.close_item(it["id"], card_status)
+                m = self.db.get_message(it["message_id"]) if it["message_id"] else None
+                if m:
+                    self.hub.publish(job["bot_id"], {"type": "message", "message": self.db.update_message(m["id"], meta={**m["meta"], "status": card_status})})
+        self.db.update_job(job["id"], status=job_status, ended=time.time(), result=say)
+        if self.orch:
+            self.orch.post(job["bot_id"], say)
 
     def _expire(self, jr: JobRun, item: dict) -> None:
         """The owner did not answer in time: close the card, stop the task and give the phone to the next one."""

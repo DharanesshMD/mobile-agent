@@ -90,7 +90,7 @@ def register_chat(app: FastAPI, auth, db, hub, jobs, orch, vault, scheduler) -> 
         bots = [b for b in db.list_bots() if all or bot_listed(b)]
         for b in bots:
             a = jobs.active_for(b["id"])
-            b["active"] = a["status"] if a else None
+            b["active"] = ("waiting" if a["status"] == "parked" else a["status"]) if a else None  # a paused task needs the owner, like one waiting on a card
         return bots
 
     @app.post("/api/bots", dependencies=[Depends(auth)])
@@ -381,7 +381,9 @@ def register_chat(app: FastAPI, auth, db, hub, jobs, orch, vault, scheduler) -> 
                 raise HTTPException(422, "code must be 4-8 digits")
             user_text = None
 
-        if item["job_id"] and not jobs.resume(item["job_id"], resume):
+        parked = db.get_job(item["job_id"]) if item["job_id"] else None
+        parked = parked if parked and parked["status"] == "parked" else None  # paused on this card, the phone given to another task: the answer carries it on
+        if item["job_id"] and not parked and not jobs.resume(item["job_id"], resume):
             raise HTTPException(409, "the task is no longer waiting for this")
         db.close_item(item_id, "answered", None if kind in ("otp", "secret") else label)
         if item["message_id"]:
@@ -392,6 +394,8 @@ def register_chat(app: FastAPI, auth, db, hub, jobs, orch, vault, scheduler) -> 
             jobs.otp.finish(item_id)  # stop watching the owner's phone and clear the card's masked hint
         if field and kind in ("text", "choice"):
             db.memory_add(item["bot_id"], f"Owner said {field}: {resume['value']}")
+        if parked:
+            jobs.unpark(parked, item, resume, label)
         if not item["job_id"] and kind == "secret" and resume["saved"]:
             threading.Thread(target=orch.turn, args=(item["bot_id"], f"The owner saved the secret '{resume['saved']}' in the vault. Continue with what they wanted."), daemon=True).start()
         if not item["job_id"] and user_text:
@@ -567,8 +571,9 @@ def register_chat(app: FastAPI, auth, db, hub, jobs, orch, vault, scheduler) -> 
 
     @app.get("/api/bots/{bot_id}/routines", dependencies=[Depends(auth)])
     def routines_list(bot_id: str):
+        from agent.routines import describe
         bot_or_404(bot_id)
-        return db.routines(bot_id)
+        return [{**r, "when": describe(r["schedule"])} for r in db.routines(bot_id)]
 
     def routine_or_404(rid: str) -> dict:
         r = db.get_routine(rid)

@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.request
 
+from agent import spend
 from agent.model import RETRY_DELAYS
 
 MODEL = "muse-image-1.0"
@@ -101,6 +102,7 @@ class MuseImage:
         items = data.get("data") or []
         if not items or not items[0].get("b64_json"):
             raise ImageApiError("Muse Image answered without a picture.")
+        spend.record(self.model, "image", spend.IMAGE_USD)  # a returned picture is billed, even one that fails to decode
         try:
             return base64.b64decode(items[0]["b64_json"])
         except Exception as e:

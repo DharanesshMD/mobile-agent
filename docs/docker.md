@@ -2,6 +2,8 @@
 
 One image runs the web UI, the orchestrator and bots, the vault, replay, the A2A door and the phone gateway. Judges and reviewers can run it without Python, uv or an Android SDK.
 
+**On a Linux server, with the Android phones inside the image and HTTPS at your domain: see [server.md](server.md)** (`docker build --target server`, `compose.server.yml`). This page is the plain image, for a laptop.
+
 ## Quick start
 
 ```bash

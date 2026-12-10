@@ -280,7 +280,7 @@ class InJobs(unittest.TestCase):
         app.state.jobs.submit(bot, "make a guide to turn on dark mode", report="guide")
         until(lambda: c.get(f"/api/bots/{bot}/jobs").json() and self.job(c, bot)["status"] == "done", timeout=30)
         self.assertEqual(cloud.night, False)  # restored
-        item = next(i for i in c.get(f"/api/bots/{bot}/library").json() if i["kind"] == "report")
+        item = until(lambda: next((i for i in c.get(f"/api/bots/{bot}/library").json() if i["kind"] == "report"), None))  # saved just after the status turns done
         page = c.get(f"/api/library/{item['id']}/file").text
         self.assertIn("Open Settings", page)
         self.assertIn("Tap Display", page)

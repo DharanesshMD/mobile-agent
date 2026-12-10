@@ -753,6 +753,19 @@ def prepare_with_retries(device, tries: int = 10) -> None:
             time.sleep(3)
 
 
+def phone_backend(setting: str | None, lineage_ok: bool, emulator_ok: bool) -> str:
+    """Which Android runs "Phone": PHONE_BACKEND (lineage | emulator) from the Setup page, else LineageOS when it is installed (lighter), else the
+    emulator. A choice that is not installed falls back to the other one, so a stale setting never leaves the owner without a phone."""
+    choice = (setting or "").strip().lower()
+    if choice == "lineage" and not lineage_ok and emulator_ok:
+        return "emulator"
+    if choice == "emulator" and not emulator_ok and lineage_ok:
+        return "lineage"
+    if choice in ("lineage", "emulator"):
+        return choice
+    return "lineage" if lineage_ok else "emulator"
+
+
 def default_serial(env_serial: str | None, emulator_available: bool) -> str | None:
     """Every adb call names its phone: with Cloud phone 2 attached to the same adb server, an unnamed call fails with "more than one device".
     The shared phone is ANDROID_SERIAL, else the local emulator; a real USB phone with no emulator on this computer stays the only device."""
@@ -763,28 +776,49 @@ def create_default_app() -> FastAPI:
     setup_logging()  # data/logs: the files in agent/logs.py
     from agent.device import Device
     from agent.lifecycle import EmulatorBackend, Lifecycle
+    from agent.lineagevm import LineageBackend, SERIAL as LINEAGE_SERIAL
     from agent.virtual import GAMES, LimaRedroidBackend, SERIAL as GAMES_SERIAL
     from agent.model import load_env
     from agent.openweights import make_model_factory
     load_env()
+    os.environ.setdefault("MUSE_SPEND_LOG", "data/spend.jsonl")  # every paid Muse API call, with its estimated cost: python -m agent.spend
     from agent.setup import load_saved
     load_saved("data/settings.env")  # what the owner saved from the setup page
-    device = Device(default_serial(os.environ.get("ANDROID_SERIAL"), EmulatorBackend.available()))
+    which = phone_backend(os.environ.get("PHONE_BACKEND"), LineageBackend.available(), EmulatorBackend.available())
+    Backend = LineageBackend if which == "lineage" else EmulatorBackend  # only the chosen one is ever started: the other costs nothing
+    log.info("Phone backend: %s", which)
+    device = Device(os.environ.get("ANDROID_SERIAL") or LINEAGE_SERIAL) if which == "lineage" else Device(default_serial(os.environ.get("ANDROID_SERIAL"), EmulatorBackend.available()))
     light = os.environ.get("PHONE_PROFILE", "light") == "light"
     lifecycle = None
-    if os.environ.get("PHONE_SLEEP", "on") != "off" and EmulatorBackend.available():
+
+    def detect_play() -> None:  # LineageOS has Google Play only when Google apps were added: look, never assume
+        if which == "lineage":
+            try:
+                device.has_play = "com.android.vending" in device.packages()
+            except Exception:
+                pass
+    if os.environ.get("PHONE_SLEEP", "on") != "off" and Backend.available():
+        backend = Backend(device.base)
+
         def ready(cold: bool) -> None:  # after a boot or a long sleep the cached connection and settings are stale
+            if which == "lineage":
+                backend.connect()  # a TCP adb link is not re-made by itself
+                if cold:
+                    backend.after_boot()
             device.reconnect()
             if cold and light:
                 prepare_with_retries(device)
-        lifecycle = Lifecycle(EmulatorBackend(device.base), on_ready=ready)
+            if cold:
+                detect_play()
+        lifecycle = Lifecycle(backend, on_ready=ready)
         if lifecycle.power == "off":
             lifecycle.wake()  # the phone is not running: boot it now, the page shows "Starting the phone"
     if (lifecycle is None or lifecycle.power == "on") and light:
         def apply_light_profile() -> None:  # in the background: a phone that is asleep or still booting (or a slow adb link) must not hold the server back
             try:
-                if device.is_emulator(timeout=10):
+                if which == "lineage" or device.is_emulator(timeout=10):
                     prepare_with_retries(device)
+                detect_play()
             except Exception as e:  # a phone that is still settling must not stop anything
                 log.warning("could not apply the light profile yet (%s); continuing", type(e).__name__)
         threading.Thread(target=apply_light_profile, daemon=True, name="light-profile").start()
@@ -810,6 +844,7 @@ def create_default_app() -> FastAPI:
                      token=os.environ.get("APP_TOKEN") or None, store=Store(os.environ.get("STATE_FILE", "data/state.json")),
                      db=Database(os.environ.get("DB_FILE", "data/app.db")), vault_key=load_key(), start_scheduler=True, master=True, default_assistant=False,
                      lifecycle=lifecycle, virtuals=virtuals, adb_phones=adb_phones)
+    app.state.phone_backend = which  # the Setup page shows and switches it
     app.state.gateway.restore()  # phones paired earlier can reconnect without the owner opening the pairing window again
     app.state.orch.web_in_chain = True  # when no phone can run an app, the last step is a web search for other ways (a card; nothing runs until the owner picks)
     log.info("ready: Phone %s, Phone 2 %s, extra phones %d", "yes" if lifecycle else "no sleep control", "yes" if virtuals else "no", len(extra))
@@ -818,7 +853,10 @@ def create_default_app() -> FastAPI:
 
 
 if __name__ == "__main__":
+    import faulthandler
+    import signal
     import uvicorn
+    faulthandler.register(signal.SIGUSR1, all_threads=True)  # `kill -USR1 <pid>` prints every thread's Python stack to stderr: how to see where a stuck task waits
     host = os.environ.get("HOST", "127.0.0.1")
     load = create_default_app()
     if host not in ("127.0.0.1", "localhost") and not os.environ.get("APP_TOKEN"):

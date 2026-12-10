@@ -1,0 +1,6 @@
+# HTTPS for the web app at $DOMAIN, with a certificate from Let's Encrypt that Caddy gets and renews by itself.
+# Live updates (event streams) and the phone screen's WebSocket pass through as they are.
+{$DOMAIN} {
+	reverse_proxy mobile-agent:8000
+	header Strict-Transport-Security "max-age=31536000"
+}

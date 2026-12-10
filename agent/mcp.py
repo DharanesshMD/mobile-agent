@@ -16,6 +16,7 @@ import httpx
 PROTOCOL = "2025-06-18"
 CLIENT_INFO = {"name": "mobile-agent", "version": "0.1.0"}
 TIMEOUT_S = 20
+FIRST_START_S = 90  # a local server's first hello: `uvx`/`npx` may be downloading it (Fetch took longer than 20 s on a cold cache)
 MAX_PAGES = 5  # tools/list pages followed
 
 
@@ -136,8 +137,8 @@ def _loads(text: str):
 class StdioClient:
     """A local server started by the Mac. It gets a clean environment (PATH and HOME plus the variables the owner set), never the agent's own secrets."""
 
-    def __init__(self, command: str, env: dict | None = None, timeout: float = TIMEOUT_S):
-        self.timeout, self.n, self.replies = timeout, 0, {}
+    def __init__(self, command: str, env: dict | None = None, timeout: float = TIMEOUT_S, start_timeout: float = FIRST_START_S):
+        self.timeout, self.start_timeout, self.n, self.replies = timeout, start_timeout, 0, {}
         self.cv = threading.Condition()
         argv = shlex.split(command)
         if not argv:
@@ -175,23 +176,24 @@ class StdioClient:
             raise McpError("the server closed the connection") from None
 
     def start(self) -> None:
-        r = self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT_INFO})
+        r = self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT_INFO}, timeout=self.start_timeout)
         if not isinstance(r, dict):
             raise McpError("the server did not answer the hello")
         self._write({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-    def request(self, method: str, params: dict | None = None):
+    def request(self, method: str, params: dict | None = None, timeout: float | None = None):
         self.n += 1
         n = self.n
         self._write({"jsonrpc": "2.0", "id": n, "method": method, "params": params or {}})
-        end = time.time() + self.timeout
+        timeout = timeout or self.timeout
+        end = time.time() + timeout
         with self.cv:
             while n not in self.replies:
                 left = end - time.time()
                 if self.closed:
                     raise McpError("the server stopped")
                 if left <= 0:
-                    raise McpError(f"the server did not answer within {round(self.timeout)} s")
+                    raise McpError(f"the server did not answer within {round(timeout)} s")
                 self.cv.wait(left)
             return _result(self.replies.pop(n))
 
