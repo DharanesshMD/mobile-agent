@@ -31,6 +31,9 @@ class Worker(Script):
         self.prompts = []
 
     def complete(self, system, prompt, image=None, max_tokens=0):
+        from agent import checker
+        if system == checker.SYSTEM:  # the result check after "done" is not a step: it only takes a reply scripted for it, so a worker shared by two tasks keeps the next task's steps
+            return self.replies.pop(0) if self.replies and '"verdict"' in self.replies[0] else ""
         self.prompts.append(prompt)
         return super().complete(system, prompt, image, max_tokens)
 

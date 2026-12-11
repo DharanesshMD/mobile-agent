@@ -102,7 +102,10 @@ def register_setup(app: FastAPI, auth, data_dir: str | Path, gateway, phones, in
         gw = gateway.state()
         ip = os.environ.get("PHONE_GATEWAY_ADVERTISE_IP", "")
         docker = in_docker()
-        return {"docker": docker, "server": phones_in_image(),
+        root = Path(__file__).resolve().parent.parent
+        mcp_cmd = (f"claude mcp add mobile-agent -e MOBILE_AGENT_URL=http://127.0.0.1:{os.environ.get('PORT', '8000')} "
+                   f"-- uv run --directory {root} python -m agent.mcp_server")
+        return {"docker": docker, "server": phones_in_image(), "mcp": {"command": mcp_cmd},
                 "key": {"set": key, "source": SOURCE.get("META_API_KEY", "environment" if key else "")},
                 "phone": {"needs_address": docker and not ip, "address": ip, "apk": bool(gw["apk"]["present"]),
                           "connected": len(phones.listing()), "gateway_address": gw["address"]},

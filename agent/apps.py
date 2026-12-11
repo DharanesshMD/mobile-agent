@@ -4,7 +4,7 @@ import re
 SETTINGS_PAGES = {
     "wifi": "android.settings.WIFI_SETTINGS", "bluetooth": "android.settings.BLUETOOTH_SETTINGS",
     "display": "android.settings.DISPLAY_SETTINGS", "sound": "android.settings.SOUND_SETTINGS",
-    "battery": "android.settings.BATTERY_SAVER_SETTINGS", "apps": "android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS",
+    "battery": "android.intent.action.POWER_USAGE_SUMMARY", "battery_saver": "android.settings.BATTERY_SAVER_SETTINGS", "apps": "android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS",
     "storage": "android.settings.INTERNAL_STORAGE_SETTINGS", "location": "android.settings.LOCATION_SOURCE_SETTINGS",
     "security": "android.settings.SECURITY_SETTINGS", "privacy": "android.settings.PRIVACY_SETTINGS",
     "accounts": "android.settings.SYNC_SETTINGS", "add_account": "android.settings.ADD_ACCOUNT_SETTINGS",

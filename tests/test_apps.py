@@ -84,7 +84,7 @@ class Actions(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             self.run_act({"type": "open_settings", "page": "teleport"})
         self.assertIn("wifi", str(e.exception))
-        self.assertTrue(all(a.startswith("android.settings.") for a in SETTINGS_PAGES.values()))
+        self.assertTrue(all(a.startswith("android.settings.") or a == "android.intent.action.POWER_USAGE_SUMMARY" for a in SETTINGS_PAGES.values()))  # Battery's main page has only the public intent action
 
     def test_oscillation_counts_scroll_too(self):
         acts = [{"type": "scroll", "direction": d} for d in ("up", "down", "up", "down")]

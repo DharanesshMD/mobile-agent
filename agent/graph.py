@@ -24,7 +24,7 @@ from agent import cloudtools, gamepolicy
 from agent.device import Element
 from agent.config import IMAGE_MODE, IMAGE_WIDTH
 from agent.config import CRASH_LIMIT, MAX_JOB_MINUTES, MAX_WAIT_S
-from agent.loop import ANIMATED_AFTER, ANIMATED_SAME, DEAD_TAP_RADIUS, GATES, SEEN_KEEP, STALE_HINT_AT, STALE_LIMIT, STUCK_LIMIT, build_prompt, is_new_screen, label_key, revisit_sig, stale_count, coarse, coarse_diff, execute, need_image, parse_action, rejection, shrink, system_prompt
+from agent.loop import NAVIGATES, TAP_CHECK, ANIMATED_AFTER, ANIMATED_SAME, DEAD_TAP_RADIUS, GATES, SEEN_KEEP, STALE_HINT_AT, STALE_LIMIT, STUCK_LIMIT, build_prompt, is_new_screen, label_key, revisit_sig, stale_count, coarse, coarse_diff, execute, need_image, parse_action, rejection, shrink, system_prompt, tap_check, target_label
 from agent.loop import settle as settle_screen
 
 
@@ -264,7 +264,8 @@ def plan(state: State, config: RunnableConfig) -> dict:
         t.mkdir(parents=True, exist_ok=True)
         (t / f"step{n:02d}.png").write_bytes(obs["png"])
         (t / f"step{n:02d}.json").write_text(json.dumps({"prompt": obs["prompt"], "reply": parsed}, indent=2))
-    _emit(config, {"type": "step", "n": n, "thought": thought, "action": act})
+    els = [Element(e["id"], e["label"], tuple(e["center"]), e["clickable"], e.get("state", "")) for e in obs["elements"]]
+    _emit(config, {"type": "step", "n": n, "thought": thought, "action": act, "target": target_label(act, els, obs["scale"])})
     cleared = act.get("type") in ("type", "type_secret", "need_info")  # something new is entered, or the owner is asked: the refusal no longer applies
     return {"action": act, "thought": thought, "acts": state.get("acts", []) + [act], "obs": obs, "last_taps": taps[-12:], **({"rejected": {}} if cleared else {})}
 
@@ -401,14 +402,23 @@ def act(state: State, config: RunnableConfig) -> dict:
                 time.sleep(0.25)
             info = f"waited {secs} s"
         else:
-            info = execute(c["device"], a, elements, obs["scale"], tuple(obs.get("size") or c["size"]))
+            verdict, where, label = tap_check(c["device"], a, elements, obs["scale"]) if a["type"] == "tap" and TAP_CHECK else ("ok", None, "")
+            if verdict == "gone":  # the screen changed while the model was deciding: tapping now would hit whatever took its place
+                outcome = f"skipped: '{label}' is no longer on the screen (it changed); look again before tapping"
+                _emit(config, {"type": "result", "n": n, "outcome": outcome, "check": "skipped"})
+                return {"history": state.get("history", []) + [f"{n}. {json.dumps(a)} -> {outcome}"]}
+            if verdict == "moved":
+                c["device"].tap(*where)
+                info = f"re-aimed: '{label}' had moved"
+            else:
+                info = execute(c["device"], a, elements, obs["scale"], tuple(obs.get("size") or c["size"]))
         outcome = "ok" + (f": {info}" if info else "")
     except Exception as e:  # bad element id, adb error: tell the model and carry on
         outcome = f"error: {e}"
     act_ms = round((time.time() - t0) * 1000)
     _emit(config, {"type": "result", "n": n, "outcome": outcome})
     t1 = time.time()
-    settle_screen(c["device"], c["settle"])
+    settle_screen(c["device"], c["settle"], before=obs.get("png") if a["type"] in NAVIGATES and outcome.startswith("ok") else None)
     _log_timing(config, n, {**obs.get("ms", {}), "act": act_ms, "settle": round((time.time() - t1) * 1000), "action": a["type"]})
     return {"history": state.get("history", []) + [f"{n}. {json.dumps(a)} -> {outcome}"], "waits": state.get("waits", 0) + (a["type"] == "wait")}
 

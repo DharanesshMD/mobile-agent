@@ -180,6 +180,13 @@
     if (!st.server) kids.push(step("Connect a real phone", ready, p, row));
     const ln = lineageStep(st.lineage); if (ln) kids.push(ln);
     kids.push(emulatorStep(st.emulator));
+    if (st.mcp && !st.docker) {  // coding assistants run phone tasks through this app (agent/mcp_server.py)
+      const cmd = el("pre"); cmd.textContent = st.mcp.command; cmd.style.cssText = "margin:8px 0 0;padding:8px 10px;background:var(--ink-1);border:1px solid var(--line);border-radius:8px;font:12px var(--mono);white-space:pre-wrap;overflow-wrap:anywhere";
+      const copy = el("button", "pill", "Copy command"); copy.type = "button";
+      copy.onclick = async () => { try { await navigator.clipboard.writeText(st.mcp.command); copy.textContent = "Copied"; } catch (e) { copy.textContent = "Select and copy it"; } };
+      const row = el("div", "row"); row.append(copy);
+      kids.push(step("Use it from a coding assistant (optional)", false, el("div", "note", "Claude Code, Cursor, Codex and other MCP clients can run tasks on your phone through this app. Run this once in a terminal; tasks then appear in a \u201cCoding assistant\u201d bot here, and approvals stay with you."), cmd, row));
+    }
     liveLoop(!!(st.lineage && st.lineage.install && st.lineage.install.state === "guided"));
     if (err) kids.push(el("div", "err", err));
     body.replaceChildren(...kids);

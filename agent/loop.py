@@ -1,5 +1,6 @@
 """Building blocks for the agent graph: prompt, screenshot shrinking, action parsing and execution."""
 import hashlib
+import os
 import io
 import json
 import re
@@ -27,7 +28,7 @@ Reply with ONLY one JSON object: {"thought": "<one short sentence>", "action": {
                                            do it without tapping through the app. Fields by kind: set_alarm hour (0-23), minute, label?; set_timer seconds, label?;
                                            dial number; compose_sms number, body; compose_email to, subject, body; insert_contact name, phone, email?;
                                            insert_event title, start "YYYY-MM-DD HH:MM", minutes?, location?, description?; maps_search query; navigate destination; share_text text
-  {"type":"open_settings","page":"wifi|bluetooth|display|sound|battery|apps|storage|location|security|privacy|accounts|add_account|date_time|language|keyboard|accessibility|airplane_mode|nfc|network|data_usage|notifications|do_not_disturb|about_phone|developer_options|default_apps"}
+  {"type":"open_settings","page":"wifi|bluetooth|display|sound|battery|battery_saver|apps|storage|location|security|privacy|accounts|add_account|date_time|language|keyboard|accessibility|airplane_mode|nfc|network|data_usage|notifications|do_not_disturb|about_phone|developer_options|default_apps"}
                                            jump straight to a Settings page (much faster than hunting through menus)
   {"type":"rotate","orientation":"landscape|portrait"}   turn the screen; apps that force landscape (games) rotate by themselves, use this for the rest, and turn back to portrait when you are done
   {"type":"key","key":"back|home|enter"}
@@ -241,6 +242,85 @@ def build_prompt(goal: str, history: list[str], elements, scale: float, unchange
             + f"\n\nUI elements:\n{listing}{hint}\n\nChoose the next action.")
 
 
+TAP_CHECK = os.environ.get("TAP_CHECK", "on") != "off"
+WIDGET_CLASS = re.compile(r"[A-Z][A-Za-z]*(Layout|View|Group|Button|Widget|Frame)")
+NEAR_PX = 40  # device pixels: how far a coordinate tap may be from an element's centre and still be "on" it
+SAME_PX = 12  # an element that moved less than this has not moved
+
+
+def _near(elements, point: tuple[float, float], within: float):
+    best, dist = None, within
+    for e in elements:
+        d = ((e.center[0] - point[0]) ** 2 + (e.center[1] - point[1]) ** 2) ** 0.5
+        if d <= dist and (e.label or "").strip():
+            best, dist = e, d
+    return best
+
+
+def tap_target(act: dict, elements, scale: float):
+    """The element a tap aims at: the listed one, or the labelled element nearest a coordinate tap (None when it aims at nothing labelled)."""
+    if act.get("type") != "tap":
+        return None
+    if "element" in act:
+        try:
+            return next((e for e in elements if e.id == int(act["element"])), None)
+        except (TypeError, ValueError):
+            return None
+    try:
+        return _near(elements, (float(act["x"]) * scale, float(act["y"]) * scale), NEAR_PX)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def target_label(act: dict, elements, scale: float) -> str:
+    """A short name for what an action works on, for the owner's step timeline: the tapped label, the app or page opened, the key pressed. Never typed text."""
+    kind = act.get("type", "")
+    if kind == "tap":
+        e = tap_target(act, elements, scale)
+        label = (e.label or "").strip() if e else ""
+        return "" if WIDGET_CLASS.fullmatch(label) else label[:60]  # an unlabelled container is listed by its class name: say nothing rather than "LinearLayout"
+    if kind == "open_app":
+        return str(act.get("app") or act.get("package") or act.get("name") or "")[:60]
+    if kind == "open_url":
+        return str(act.get("url", ""))[:80]
+    if kind in ("swipe", "scroll"):
+        return str(act.get("direction", ""))
+    if kind == "key":
+        return str(act.get("key", ""))[:30]
+    if kind == "open_settings":
+        return str(act.get("page", "")).replace("_", " ")[:40]
+    if kind == "intent":
+        return str(act.get("kind", "")).replace("_", " ")[:40]
+    return ""
+
+
+def tap_check(device, act: dict, elements, scale: float) -> tuple[str, tuple[int, int] | None, str]:
+    """Is the tap's target still where the model saw it? The screen can change while the model thinks (a list loads, a dialog opens, a banner pushes things down).
+    Reads the element list again (no model call) and returns ("ok", None, ""), ("moved", new device point, label) or ("gone", None, label).
+    Anything it cannot judge (no label, no element list, a game) is "ok": the check never blocks a tap it cannot reason about."""
+    old = tap_target(act, elements, scale)
+    label = (old.label or "").strip() if old else ""
+    if not old or not label or not hasattr(device, "elements"):
+        return "ok", None, ""
+    try:
+        fresh = device.elements()
+    except Exception:
+        return "ok", None, ""
+    if not fresh:
+        return "ok", None, ""
+    same = [e for e in fresh if (e.label or "").strip() == label]
+    if not same:
+        return "gone", None, label
+    nearest = min(same, key=lambda e: (e.center[0] - old.center[0]) ** 2 + (e.center[1] - old.center[1]) ** 2)
+    dx, dy = nearest.center[0] - old.center[0], nearest.center[1] - old.center[1]
+    if (dx * dx + dy * dy) ** 0.5 <= SAME_PX:
+        return "ok", None, label
+    if "element" in act:
+        return "moved", tuple(nearest.center), label
+    x, y = float(act["x"]) * scale + dx, float(act["y"]) * scale + dy  # a coordinate tap keeps its offset from the element's centre
+    return "moved", (round(x), round(y)), label
+
+
 def execute(device, act: dict, elements, scale: float, size: tuple[int, int]) -> str | None:
     """Run one action. Returns text to show the model (for lookups), or None."""
     kind = act["type"]
@@ -351,16 +431,32 @@ ANIMATED_AFTER = 2  # consecutive settles that ran out of time: the app animates
 ANIMATED_TIMEOUT = 1.2
 
 
-def settle(device, pause: float, timeout: float = 4.0, tolerance: float = 1.5) -> None:
+QUIET_S = float(os.environ.get("SETTLE_QUIET", "1.2"))  # how long a screen must stay as it was before an action counts as "nothing changed"
+NAVIGATES = ("tap", "key", "open_app", "open_url", "open_settings", "intent")  # actions that normally bring a new screen; typing and scrolling change it at once
+
+
+def settle(device, pause: float, timeout: float = 4.0, tolerance: float = 1.5, before: bytes | None = None, quiet: float = QUIET_S) -> None:
     """Wait until two consecutive screens match closely, so we judge the screen after the transition.
+    With `before` (the screen the action was chosen on), two matching frames that are still that old screen are not enough: a slow phone (the LineageOS
+    virtual machine) can take a second or two to start drawing the next screen, and judging then would show the model the old screen with the new
+    screen's element list. So the wait ends when the screen changed and then held still, or when it stayed as it was for `quiet` seconds (the action
+    really changed nothing visible).
     A game that animates all the time never matches: after ANIMATED_AFTER such timeouts in a row the wait is cut to ANIMATED_TIMEOUT (until a screen settles again)."""
     time.sleep(pause)
     if getattr(device, "unsettled", 0) >= ANIMATED_AFTER:
         timeout = min(timeout, ANIMATED_TIMEOUT)
-    deadline, prev = time.time() + timeout, None
+    start = time.time()
+    deadline, prev = start + timeout, None
+    try:
+        old = _signature(before) if before else None
+    except Exception:
+        old = None
+    changed = old is None
     while time.time() < deadline:
         cur = _signature(device.screenshot())
-        if prev is not None and ImageStat.Stat(ImageChops.difference(prev, cur)).mean[0] <= tolerance:
+        if not changed and ImageStat.Stat(ImageChops.difference(old, cur)).mean[0] > tolerance:
+            changed = True
+        if prev is not None and ImageStat.Stat(ImageChops.difference(prev, cur)).mean[0] <= tolerance and (changed or time.time() - start >= quiet):
             device.unsettled = 0
             return
         prev = cur

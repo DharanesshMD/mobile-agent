@@ -16,7 +16,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/LICENSE-MIT-3fa66a?style=for-the-badge" alt="License: MIT">
   <img src="https://img.shields.io/badge/PYTHON-3.11%2B-3776AB?style=for-the-badge" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/TESTS-954%20PASSING-4cc38a?style=for-the-badge" alt="954 tests passing">
+  <img src="https://img.shields.io/badge/TESTS-976%20PASSING-4cc38a?style=for-the-badge" alt="976 tests passing">
   <img src="https://img.shields.io/badge/DOCKER-READY-2496ED?style=for-the-badge" alt="Docker ready">
   <img src="https://img.shields.io/badge/ANDROID-KOTLIN%20APP-3DDC84?style=for-the-badge" alt="Android app in Kotlin">
 </p>
@@ -45,6 +45,16 @@ Three kinds of phone sit behind one interface:
 **One-time codes.** When a task needs an SMS code that went to another of your phones, the app on that phone can find it, and you approve that one code with a click before it is typed ([docs/otp-relay.md](docs/otp-relay.md)).
 
 **Connectors (MCP).** Connect an app's own tools (GitHub, Linear, Notion, Hugging Face, Firecrawl, a web fetcher, or any MCP server) from the Connectors page, and the agent uses them before it reaches for the phone: faster, no screen, and it works while the phone sleeps. Anything that could change something asks you first, with the exact arguments on the card. See [docs/connectors.md](docs/connectors.md).
+
+**See every step.** A running phone task shows its steps live in the chat (what it tapped, opened or typed into, and why); a finished task folds into one line with **Replay**, which plays back the screen of every step. Before each tap the agent checks the target is still there (the screen can change while it thinks) and re-aims or looks again instead of tapping the wrong thing; when a task says it is done, one look at the final screen marks the answer **Checked** or **Not confirmed**. `TAP_CHECK=off` and `RESULT_CHECK=off` turn these off.
+
+**Use it from a coding assistant (MCP server).** Claude Code, Cursor, Codex and other MCP clients can run tasks on your phone through the running app, with the same queue, approvals and vault:
+
+```bash
+claude mcp add mobile-agent -e MOBILE_AGENT_URL=http://127.0.0.1:8000 -- uv run --directory /path/to/mobile-agent python -m agent.mcp_server
+```
+
+Tools: `run_task`, `task_status`, `task_steps`, `screenshot`, `phone_state`. Tasks appear in a "Coding assistant" bot in the web app; questions and approvals wait for you there. Setup shows the command with this computer's path.
 
 Each phone has its own queue, so a long task on one never blocks another. Extra `adb` phones (a USB phone, BlueStacks) can be added with `ADB_PHONES`.
 
@@ -203,7 +213,7 @@ Tasks that operate a phone need one of:
 
 ### Test it
 
-1. **Automated tests** (no phone and no key needed, about 4 minutes, 954 tests):
+1. **Automated tests** (no phone and no key needed, about 4 minutes, 976 tests):
    ```bash
    uv run python -m unittest discover -s tests
    ```
@@ -224,7 +234,7 @@ From [docs/qa-run-2026-10-31.md](docs/qa-run-2026-10-31.md) and [docs/virtual-an
 
 | What | Result |
 |---|---|
-| Unit and integration tests | 954, all passing; run them with the command under "Test it" |
+| Unit and integration tests | 976, all passing; run them with the command under "Test it" |
 | Live QA run, real models, through the UI | 10 of 12 scenarios pass (6 only after fixes made during the run), 1 partial (the Mobile Agent app on Phone), 1 measured only |
 | Phone step on Phone | median 4.3 s, p90 6.4 s (61 steps); model time about 2.9 s of it |
 | First chat reply | 1.3 to 3.8 s |

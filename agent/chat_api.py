@@ -423,6 +423,79 @@ def register_chat(app: FastAPI, auth, db, hub, jobs, orch, vault, scheduler) -> 
         audit("job stopped by the owner", job=job_id)
         return {"ok": True}
 
+    # --- tasks from a coding assistant (agent/mcp_server.py): queued like the owner's own, on the shared phone, under one "Coding assistant" bot ---
+    ASSISTANT_BOT = "Coding assistant"
+
+    def assistant_bot() -> dict:
+        found = next((b for b in db.list_bots() if b["name"] == ASSISTANT_BOT and b["kind"] == "bot"), None)
+        return found or db.create_bot(ASSISTANT_BOT, "Runs phone tasks sent by the owner's coding assistant (Claude Code, Cursor and others) through MCP. "
+                                                     "Report results plainly; questions and approvals stay with the owner here.")
+
+    class NewTask(BaseModel):
+        goal: str = Field(min_length=3, max_length=2000)
+
+    @app.post("/api/tasks", dependencies=[Depends(auth)])
+    def new_task(body: NewTask):
+        bot = assistant_bot()
+        msg = db.add_message(bot["id"], "user", "text", body.goal.strip(), {"via": "mcp"})
+        hub.publish(bot["id"], {"type": "message", "message": msg})
+        job = jobs.submit(bot["id"], body.goal.strip())
+        audit("phone task queued by a coding assistant", job=job["id"])
+        return {"task_id": job["id"], "bot_id": bot["id"], "status": job["status"]}
+
+    @app.get("/api/tasks/{job_id}", dependencies=[Depends(auth)])
+    def task_status(job_id: str):
+        job = db.get_job(job_id) if JOB_ID.fullmatch(job_id) else None
+        if not job:
+            raise HTTPException(404, "no such task")
+        run = jobs.runs.get(job_id)
+        item = db.get_item(run.pending_item) if run and run.pending_item else None
+        payload = (item or {}).get("payload") or {}
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except ValueError:
+                payload = {}
+        waiting = (payload.get("question") or "a decision on the phone") if item and item.get("status") in (None, "open") else None
+        return {"task_id": job_id, "goal": job["goal"], "status": job["status"], "result": job.get("result") or "",
+                "waiting_for_owner": waiting, "started": job.get("started"), "ended": job.get("ended")}
+
+    JOB_ID = re.compile(r"^[0-9a-f]{6,40}$")
+
+    def run_dir(job_id: str) -> Path:
+        if not JOB_ID.fullmatch(job_id) or not db.get_job(job_id):
+            raise HTTPException(404, "no such task")
+        root = (Path(jobs.data_dir) / "runs").resolve()
+        d = (root / job_id).resolve()
+        if d.parent != root or not d.is_dir():
+            raise HTTPException(404, "this task has no recorded steps")
+        return d
+
+    @app.get("/api/jobs/{job_id}/steps", dependencies=[Depends(auth)])
+    def job_steps(job_id: str):
+        """The task's recorded steps for the replay: number, action kind, the model's one-line reason. Typed text is never returned."""
+        d, job = run_dir(job_id), db.get_job(job_id)
+        out = []
+        for f in sorted(d.glob("step[0-9][0-9].json")):
+            try:
+                reply = (json.loads(f.read_text()) or {}).get("reply") or {}
+            except (OSError, ValueError):
+                reply = {}
+            act = reply.get("action") or {}
+            n = int(f.stem[4:])
+            out.append({"n": n, "type": str(act.get("type", "")), "thought": str(reply.get("thought", ""))[:300],
+                        "image": (d / f"step{n:02d}.png").exists()})
+        return {"job_id": job_id, "goal": job["goal"].splitlines()[0][:200], "status": job["status"], "result": (job.get("result") or "")[:600], "steps": out}
+
+    @app.get("/api/jobs/{job_id}/steps/{n}.png", dependencies=[Depends(auth)])
+    def job_step_image(job_id: str, n: int):
+        if not 0 <= n <= 999:
+            raise HTTPException(404, "no such step")
+        f = run_dir(job_id) / f"step{n:02d}.png"
+        if not f.exists():
+            raise HTTPException(404, "no picture for this step")
+        return FileResponse(f, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
     @app.get("/api/bots/{bot_id}/library", dependencies=[Depends(auth)])
     def library(bot_id: str):
         bot_or_404(bot_id)

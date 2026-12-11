@@ -13,6 +13,7 @@ import threading
 import time
 from pathlib import Path
 
+from agent import checker
 from agent import cloudtools, logs, names, report as report_mod, reportsave
 from agent.artifacts import Artifacts
 from agent.checks import run_check
@@ -23,6 +24,7 @@ from agent.hub import Hub
 from agent.model import ModelError, friendly as friendly_error
 from agent.remote import RemoteDevice
 
+STEPS_SHOWN = 60  # steps kept on the chat message; the full record stays in data/runs/<job>
 log = logging.getLogger("agent.jobs")
 from agent.vault import SecretUse, Vault
 
@@ -73,6 +75,9 @@ class JobRun:
         self.resume_value: dict = {}
         self.pending_item: str | None = None
         self.notes: list[str] = []  # owner updates sent while the job runs; the worker takes them at its next step
+        self.steps: list[dict] = []  # the owner's step timeline: what each step did, never what it typed (agent/loop.py target_label)
+        self.started: float | None = None
+        self.check: dict | None = None  # the checked result on the final screen (agent/checker.py)
 
 
 class JobManager:
@@ -374,7 +379,19 @@ class JobManager:
 
     # --- internals -----------------------------------------------------------------------------------------------
     def _set_status(self, jr: JobRun, text: str) -> None:
-        msg = self.db.update_message(jr.status_msg_id, content=text[:140])
+        meta = {"job_id": jr.job_id, "steps": jr.steps[-STEPS_SHOWN:], "step_count": len(jr.steps), "started": jr.started, "lane": jr.target}
+        msg = self.db.update_message(jr.status_msg_id, content=text[:140], meta=meta)
+        self.hub.publish(jr.bot_id, {"type": "message", "message": msg})
+
+    def _close_timeline(self, jr: JobRun, status: str, ended: float) -> None:
+        """A finished task keeps its timeline in the chat (collapsed, with Replay) instead of disappearing; one that never took a step goes as before."""
+        if not jr.steps:
+            self._drop_status(jr)
+            return
+        meta = {"job_id": jr.job_id, "steps": jr.steps[-STEPS_SHOWN:], "step_count": len(jr.steps), "started": jr.started, "ended": ended,
+                "status": status, "goal": jr.goal.splitlines()[0][:200], "lane": jr.target, "check": getattr(jr, "check", None)}
+        words = {"done": "Done", "cancelled": "Stopped", "parked": "Paused"}.get(status, "Did not finish")
+        msg = self.db.update_message(jr.status_msg_id, content=f"{words} in {len(jr.steps)} steps", meta=meta, kind="task")
         self.hub.publish(jr.bot_id, {"type": "message", "message": msg})
 
     def _drop_status(self, jr: JobRun) -> None:
@@ -523,11 +540,12 @@ class JobManager:
         if facts:
             run_goal += "\nOwner facts (from memory, use them instead of guessing): " + "; ".join(f[:200] for f in facts)
         trace = self.data_dir / "runs" / jr.job_id
-        status, result, attempt = "failed", "", 0
+        status, result, attempt, worker = "failed", "", 0, None
         while True:
             jr.notes.clear()  # updates sent while it was queued, or before a retry, are already part of the goal
             try:
-                res = run_graph(run_goal, device, self.model_factory(WORKER_MODEL), self.max_steps + (15 if jr.report in ("guide", "matrix") else 0), trace_dir=trace,
+                worker = self.model_factory(WORKER_MODEL)
+                res = run_graph(run_goal, device, worker, self.max_steps + (15 if jr.report in ("guide", "matrix") else 0), trace_dir=trace,
                                 settle=self.settle, handler=lambda p: self._handler(jr, p), emit=lambda e: self._emit(jr, e),
                                 cancel=jr.cancel, pause=lambda: self._pause(jr), graph=self.graph, steer=lambda: self._take_notes(jr),
                                 secrets=SecretUse(self.vault, jr.job_id) if self.vault else None, artifacts=art, observe_only=jr.report == "link")
@@ -543,6 +561,15 @@ class JobManager:
                 result = friendly_error(e) if isinstance(e, ModelError) else f"{type(e).__name__}: {str(e)[:200]}"  # a refused key or a busy model service: words the owner can act on
                 break
         self._remove_files(device, pushed)
+        jr.check = None
+        if status == "done" and jr.steps and jr.report != "link":  # one look at the final screen confirms the answer or questions it (agent/checker.py)
+            self._set_status(jr, "Checking the result on the final screen…")
+            try:  # the phone as it is now, after the last action settled; the last recorded step is the fallback
+                screen = device.screenshot() if device is not None and hasattr(device, "screenshot") else None
+            except Exception:
+                screen = None
+            jr.check = checker.check(worker, jr.goal, result, screen or checker.last_screen(trace))  # the task's own worker model: no second model set up
+            result += checker.note(jr.check)
         answer_text = result  # what the worker said, before the verdict is put in front of it for the job result
         undo_errors = art.finish()  # the display, dark mode and font size go back to what they were
         if jr.report == "link" and hasattr(device, "clear_app"):
@@ -570,7 +597,7 @@ class JobManager:
                 pass
         if lifecycle:
             lifecycle.touch()  # the idle timer starts when the task ends
-        self._drop_status(jr)
+        self._close_timeline(jr, status, (job or {}).get("ended") or time.time())
         self._close_items(jr)
         self._save_artifact(jr, trace, status)
         self._save_report(jr, art, status, answer_text, undo_errors)
@@ -628,8 +655,19 @@ class JobManager:
 
     def _emit(self, jr: JobRun, event: dict) -> None:
         if event["type"] == "step":
+            jr.started = jr.started or time.time()
+            jr.steps.append({"n": event["n"], "type": event["action"].get("type", ""), "target": event.get("target", ""),
+                             "thought": (event["thought"] or "")[:200], "t": round(time.time() - jr.started, 1)})
             self._set_status(jr, f"Step {event['n']}: {event['thought'] or event['action']['type']}")
             log.info("step job=%s n=%s action=%s thought=%s", jr.job_id, event["n"], event["action"].get("type"), (event["thought"] or "")[:100])  # the kind of action only: what it types is never logged
+        elif event["type"] == "result" and jr.steps and jr.steps[-1]["n"] == event.get("n"):
+            out = str(event.get("outcome", ""))
+            note = "skipped" if out.startswith("skipped") else "re-aimed" if "re-aimed" in out else "error" if out.startswith(("error", "failed", "refused", "denied")) else ""
+            if note:
+                jr.steps[-1]["check"] = note
+                self._set_status(jr, f"Step {event['n']}: {out[:120]}")
+            if note == "error":
+                log.warning("step job=%s n=%s outcome=%s", jr.job_id, event.get("n"), out[:120])
         elif event["type"] == "result" and str(event.get("outcome", "")).lower().startswith(("failed", "error", "refused", "denied")):
             log.warning("step job=%s n=%s outcome=%s", jr.job_id, event.get("n"), str(event["outcome"])[:120])
 

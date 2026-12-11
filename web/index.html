@@ -3,34 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light dark">
+<script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <title>Mobile Agent</title>
 <!-- Fonts: Geist and Geist Mono, SIL OFL, see /fonts. -->
 <style>
   @font-face { font-family: "Geist"; src: url("/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
   @font-face { font-family: "Geist Mono"; src: url("/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  /* One token set, two themes. The theme follows the computer (prefers-color-scheme) unless the owner picks one (html[data-theme]).
+     Neutrals carry the interface; marigold means one thing: a phone is working, or something needs you. */
   :root {
-    color-scheme: dark;
-    /* ink ramp: deepest, page, card, raised */
-    --ink-0: #07080d; --ink-1: #0b0d14; --ink-2: #11141c; --ink-3: #1a1e28;
-    --line: #eef0f514; --line-2: #eef0f524;
-    --text: #eef0f5; --text-2: #a3a9b8; --text-3: #868ea1;
-    /* amber means one thing: a lane is working, or something needs you */
-    --amber: #f0a43a; --amber-ink: #1a1206; --amber-wash: #f0a43a1f; --amber-line: #f0a43a59;
-    --ok: #4cc38a; --bad: #ef6a70;
+    color-scheme: light;
+    --ink-0: #f3f3f1; --ink-1: #fbfbfa; --ink-2: #ffffff; --ink-3: #efefec; --ink-4: #e5e5e1;  /* side layer, page, card, raised, raised hover */
+    --line: #1a1c2112; --line-2: #1a1c2122; --line-3: #1a1c213d;
+    --text: #15171c; --text-2: #4b505d; --text-3: #656b7a;
+    --amber: #9a5a00; --amber-fill: #f0a43a; --amber-ink: #1a1206; --amber-wash: #f0a43a24; --amber-line: #c9801f80;
+    --ok: #1f7a4d; --bad: #c4343b;
+    --shadow: 0 1px 2px #1a1c210f, 0 12px 32px #1a1c211f; --scrim: #15171c59; --sel: #f0a43a47;
     --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     --dw: clamp(120px, 7.2vw, 168px);  /* width of a portrait device on the bench; a landscape one is 2.2 times that */
   }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
+    color-scheme: dark;
+    --ink-0: #08090e; --ink-1: #0c0e15; --ink-2: #12151d; --ink-3: #1b1f29; --ink-4: #232835;
+    --line: #eef0f514; --line-2: #eef0f524; --line-3: #eef0f540;
+    --text: #eef0f5; --text-2: #a3a9b8; --text-3: #868ea1;
+    --amber: #f0a43a; --amber-fill: #f0a43a; --amber-ink: #1a1206; --amber-wash: #f0a43a1f; --amber-line: #f0a43a59;
+    --ok: #4cc38a; --bad: #ef6a70;
+    --shadow: 0 1px 2px #0006, 0 16px 40px #0009; --scrim: #000a; --sel: #f0a43a4d;
+  } }
+  :root[data-theme=dark] {
+    color-scheme: dark;
+    --ink-0: #08090e; --ink-1: #0c0e15; --ink-2: #12151d; --ink-3: #1b1f29; --ink-4: #232835;
+    --line: #eef0f514; --line-2: #eef0f524; --line-3: #eef0f540;
+    --text: #eef0f5; --text-2: #a3a9b8; --text-3: #868ea1;
+    --amber: #f0a43a; --amber-fill: #f0a43a; --amber-ink: #1a1206; --amber-wash: #f0a43a1f; --amber-line: #f0a43a59;
+    --ok: #4cc38a; --bad: #ef6a70;
+    --shadow: 0 1px 2px #0006, 0 16px 40px #0009; --scrim: #000a; --sel: #f0a43a4d;
+  }
+  ::selection { background: var(--sel); color: var(--text); }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; background: var(--ink-1); color: var(--text); font: 400 14px/1.5 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
   button { font: inherit; font-weight: 500; color: var(--text); background: var(--ink-3); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 12px; cursor: pointer; transition: background .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease); }
-  button:hover:not(:disabled) { background: #222735; border-color: #eef0f533; }
+  button:hover:not(:disabled) { background: var(--ink-4); border-color: var(--line-3); }
   button:disabled { opacity: .45; cursor: not-allowed; }
   button.primary { background: var(--text); border-color: var(--text); color: var(--ink-1); }
-  button.primary:hover:not(:disabled) { background: #fff; border-color: #fff; }
+  button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 86%, var(--ink-1)); border-color: transparent; }
   button.ghost { background: transparent; border-color: transparent; padding: 8px; color: var(--text-2); }
   button.ghost:hover:not(:disabled) { background: var(--ink-3); border-color: transparent; color: var(--text); }
   button.danger { color: var(--bad); }
@@ -44,8 +66,8 @@
 
   /* lane lamp: the one signature. Lit amber while a lane works, steady amber when it waits for you, dim when idle, hollow when off. */
   .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line-2); flex: none; display: inline-block; }
-  .lamp.on { background: var(--amber); animation: lamp 2s var(--ease) infinite; }
-  .lamp.wait { background: transparent; box-shadow: inset 0 0 0 2px var(--amber); }
+  .lamp.on { background: var(--amber-fill); animation: lamp 2s var(--ease) infinite; }
+  .lamp.wait { background: transparent; box-shadow: inset 0 0 0 2px var(--amber-fill); }
   .lamp.idle { background: var(--text-3); box-shadow: none; }
   .lamp.asleep { background: var(--ink-3); box-shadow: inset 0 0 0 1px var(--text-3); }
   .lamp.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
@@ -53,7 +75,7 @@
   /* A bot that is working (or waiting for the owner) has a glow flowing around its box; its text is left alone. */
   @property --glow-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
   @keyframes glowflow { to { --glow-angle: 360deg; } }
-  .bot.working, .bot.awaiting { --glow: rgba(238, 240, 245, .85); position: relative; }
+  .bot.working, .bot.awaiting { --glow: color-mix(in srgb, var(--text) 80%, transparent); position: relative; }
   .bot.awaiting { --glow: var(--amber); }
   .bot.working::before, .bot.awaiting::before, .bot.working::after, .bot.awaiting::after {
     content: ""; position: absolute; inset: -1px; border-radius: 11px; pointer-events: none;
@@ -106,21 +128,22 @@
   .side footer .who { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px; background: var(--ink-2); }
   .side footer .who .av.owner { width: 36px; height: 36px; border-radius: 50%; font: 500 14px var(--sans, inherit); color: var(--text); background: var(--ink-3); position: relative; flex: none; }
   .side footer .who .av.owner::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); box-shadow: 0 0 0 2px var(--ink-2); }
-  .side footer .who.working .av.owner::after { background: var(--amber); }
+  .side footer .who.working .av.owner::after { background: var(--amber-fill); }
   .side footer .who.waiting .av.owner::after, .side footer .who.control .av.owner::after { background: var(--ink-2); box-shadow: 0 0 0 2px var(--ink-2), inset 0 0 0 2px var(--amber); }
+  .themebtn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 8px; flex: none; }
   .side footer .who .whotxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .side footer .who .name { font-size: 14px; font-weight: 500; color: var(--text); line-height: 1.2; }
   .side footer .who .chip { font: 400 12px var(--mono); color: var(--text-2); }
   .side footer .who .chip i { display: none; }  /* the lamp is on the avatar */
   .chip { display: inline-flex; align-items: center; gap: 8px; font: 400 12px var(--mono); color: var(--text-2); }
   .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); display: block; }
-  .chip.ready i { background: var(--text-3); } .chip.working i { background: var(--amber); animation: lamp 2s var(--ease) infinite; }
+  .chip.ready i { background: var(--text-3); } .chip.working i { background: var(--amber-fill); animation: lamp 2s var(--ease) infinite; }
   .chip.waiting i, .chip.control i { background: transparent; box-shadow: inset 0 0 0 2px var(--amber); } .chip.sleeping i { background: transparent; box-shadow: inset 0 0 0 1px var(--text-3); }
-  .chip.off i, .chip.none i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); } .chip.waking i { background: var(--amber); animation: lamp 2s var(--ease) infinite; }
+  .chip.off i, .chip.none i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); } .chip.waking i { background: var(--amber-fill); animation: lamp 2s var(--ease) infinite; }
 
-  .toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); background: var(--ink-3); color: var(--text); border: 1px solid var(--bad); padding: 12px 16px; border-radius: 10px; z-index: 100; font-size: 13px; max-width: 90vw; box-shadow: 0 12px 32px #000a; }
-  dialog { background: var(--ink-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 14px; padding: 24px; width: min(440px, 92vw); box-shadow: 0 24px 64px #000b; }
-  dialog::backdrop { background: #000a; }
+  .toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); background: var(--ink-3); color: var(--text); border: 1px solid var(--bad); padding: 12px 16px; border-radius: 10px; z-index: 100; font-size: 13px; max-width: 90vw; box-shadow: var(--shadow); }
+  dialog { background: var(--ink-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 14px; padding: 24px; width: min(440px, 92vw); box-shadow: var(--shadow); }
+  dialog::backdrop { background: var(--scrim); }
   dialog h3 { margin: 0 0 8px; font-size: 18px; font-weight: 500; } dialog .sub { color: var(--text-2); font-size: 13px; margin-bottom: 12px; }
   dialog .sect { font-size: 12px; color: var(--text-3); margin: 16px 0 4px; }
   dialog ul { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; } dialog li.keep { list-style: "\2713  "; color: var(--ok); } dialog li.keep span { color: var(--text); }
@@ -144,7 +167,7 @@
   .conn .pills { display: flex; gap: 8px; padding: 12px 16px 0; overflow-x: auto; flex: none; scrollbar-width: none; }
   .conn .pills::-webkit-scrollbar { display: none; }
   .conn .pill { flex: none; padding: 6px 14px; border-radius: 999px; background: transparent; border: 1px solid var(--line-2); color: var(--text-2); font-size: 13px; font-weight: 400; }
-  .conn .pill[aria-pressed=true] { background: var(--ink-3); color: var(--text); border-color: #eef0f533; }
+  .conn .pill[aria-pressed=true] { background: var(--ink-3); color: var(--text); border-color: var(--line-3); }
   .conn .cbody { flex: 1; overflow-y: auto; padding: 8px 16px 16px; min-height: 0; }
   .conn .csec { margin-top: 20px; }
   .conn .csec h4 { margin: 0 0 6px; font-size: 14px; font-weight: 500; }
@@ -158,7 +181,7 @@
   .conn .ctxt .n { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .conn .ctxt .b { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .conn .cact { flex: none; font-size: 13px; padding: 4px 12px; border-radius: 8px; background: var(--ink-3); border: 1px solid var(--line-2); color: var(--text); }
-  .conn .crow:hover .cact { background: #222735; }
+  .conn .crow:hover .cact { background: var(--ink-4); }
   .conn .cact.ok { background: transparent; border-color: transparent; color: var(--ok); padding-right: 0; }
   .conn .cact.warn { background: transparent; border-color: transparent; color: var(--amber); padding-right: 0; }
   .conn .cempty { color: var(--text-3); padding: 32px 0; text-align: center; }
@@ -182,9 +205,9 @@
   .conn .field label { font-size: 13px; color: var(--text-2); }
   .conn .field input, .conn .field select { width: 100%; }
   .conn .warnnote { color: var(--amber); font-size: 12px; }
-  .conn .cerr { color: var(--bad); font-size: 13px; padding: 8px 12px; border: 1px solid #ef6a7059; border-radius: 10px; background: #ef6a701a; }
+  .conn .cerr { color: var(--bad); font-size: 13px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--bad) 10%, transparent); }
   .conn .cacts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .conn .cacts .primary { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
+  .conn .cacts .primary { background: var(--amber-fill); border-color: var(--amber-fill); color: var(--amber-ink); }
   .conn .cacts button:disabled { opacity: .6; cursor: default; }
   .conn .sure { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
   .conn .cseg { display: flex; gap: 4px; margin: 12px 16px 0; padding: 3px; width: max-content; max-width: calc(100% - 32px); background: var(--ink-1); border: 1px solid var(--line); border-radius: 999px; flex: none; }
@@ -227,7 +250,7 @@
   .agents .spill { flex: none; font: 400 11px var(--mono); padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--text-3); }
   .agents .spill.working, .agents .spill.submitted { color: var(--amber); border-color: var(--amber-line); }
   .agents .spill.input_required, .agents .spill.auth_required { color: var(--amber); border: 2px solid var(--amber); }
-  .agents .spill.completed { color: var(--ok); border-color: #3ecf8e55; } .agents .spill.failed { color: var(--bad); border-color: #ef6a7066; }
+  .agents .spill.completed { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); } .agents .spill.failed { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
   .agents .adetail { margin: 0 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; background: var(--ink-0); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
   .agents .adetail h5 { margin: 0; font-size: 11px; font-weight: 500; color: var(--text-3); text-transform: none; }
   .agents .adetail p { margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -238,11 +261,11 @@
     .conn .tools .td { display: none; }
     .agents .addr { flex-wrap: wrap; } .agents .addr label { width: 100%; } .agents .addr code, .agents .addr .tokfield { flex: 1 1 160px; }
   }
-  .menu { position: absolute; right: 8px; top: calc(50% + 20px); z-index: 20; min-width: 160px; background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 4px; display: flex; flex-direction: column; gap: 0; box-shadow: 0 12px 32px #000a; }
+  .menu { position: absolute; right: 8px; top: calc(50% + 20px); z-index: 20; min-width: 160px; background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 4px; display: flex; flex-direction: column; gap: 0; box-shadow: var(--shadow); }
   .menu button { background: transparent; border: 0; text-align: left; padding: 8px 12px; border-radius: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; font-weight: 400; }
   .menu button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .menu button:hover { background: var(--ink-3); border-color: transparent; }
-  .menu button.danger:hover { background: #ef6a7022; }
+  .menu button.danger:hover { background: color-mix(in srgb, var(--bad) 13%, transparent); }
 
   /* chat */
   .chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; background: var(--ink-1); }
@@ -289,6 +312,60 @@
   .status .dots { display: inline-flex; gap: 4px; } .status .dots b { width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); animation: lamp 1.6s var(--ease) infinite; }
   .status .dots b:nth-child(2) { animation-delay: .2s; } .status .dots b:nth-child(3) { animation-delay: .4s; }
   .status button { font: 500 12px var(--mono); padding: 4px 8px; }
+  /* a phone task: one card whose rows are its steps, live while it runs, collapsed when done, replayable */
+  .task { flex: none; align-self: flex-start; width: min(560px, 92%); background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; }
+  .task .th { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; min-height: 44px; }
+  .task .th .tt { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task .th .meta { font: 400 12px var(--mono); color: var(--text-3); white-space: nowrap; }
+  .task .th button { font-size: 12px; padding: 4px 10px; }
+  .task .mark { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .task .mark svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .task.done .mark { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .task.fail .mark { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+  .task.stopped .mark, .task.paused .mark { background: var(--ink-3); color: var(--text-3); }
+  .task ol { list-style: none; margin: 0; padding: 4px 0 6px; border-top: 1px solid var(--line); }
+  .task li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 5px 14px; font-size: 13px; color: var(--text-2); }
+  .task li .si { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--ink-3); color: var(--text-2); }
+  .task li .si svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .task li .sw { min-width: 0; padding-top: 2px; }
+  .task li .sw b { font-weight: 500; color: var(--text); }
+  .task li .sw .why { display: block; color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task li .st { font: 400 11px var(--mono); color: var(--text-3); padding-top: 4px; }
+  .task li.now .si { background: var(--amber-wash); color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber-line); }
+  .task li .flag { font: 500 11px var(--mono); padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: 1px; }
+  .task li .flag.re-aimed { color: var(--amber); background: var(--amber-wash); }
+  .task li .flag.skipped { color: var(--text-2); background: var(--ink-3); }
+  .task li .flag.error { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .task .earliest { padding: 2px 14px 4px 44px; font-size: 12px; color: var(--text-3); }
+  .task .ck { font: 500 11px var(--mono); padding: 2px 8px; border-radius: 999px; white-space: nowrap; flex: none; }
+  .task .ck.confirmed { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .task .ck.contradicted { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .task .ckline { padding: 6px 14px 10px 44px; font-size: 12px; color: var(--text-3); }
+  .task .ckline b { font-weight: 500; color: var(--text-2); }
+  .task details > summary { list-style: none; cursor: pointer; }
+  .task details > summary::-webkit-details-marker { display: none; }
+  .task details > summary:hover .tt { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-3); }
+  .task .chev { width: 14px; height: 14px; color: var(--text-3); transition: transform .2s var(--ease); flex: none; }
+  .task details[open] .chev { transform: rotate(90deg); }
+  /* the replay: the recorded screens of one task, step by step */
+  dialog.replay { width: min(980px, 96vw); height: min(760px, 92vh); max-width: none; max-height: none; padding: 0; overflow: hidden; }
+  dialog.replay[open] { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto minmax(0, 1fr); }
+  .replay .rh { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
+  .replay .rh h3 { margin: 0; flex: 1; min-width: 0; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .replay .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: var(--ink-0); min-height: 0; }
+  .replay .stage .shot { flex: 1; min-height: 0; width: 100%; position: relative; }
+  .replay .stage img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; border-radius: 18px; border: 6px solid #000; background: #000; box-shadow: var(--shadow); }
+  .replay .ctl { display: flex; align-items: center; gap: 8px; }
+  .replay .ctl .pos { font: 400 12px var(--mono); color: var(--text-3); min-width: 72px; text-align: center; }
+  .replay .ctl button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 10px; }
+  .replay .ctl svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .replay .list { overflow-y: auto; border-left: 1px solid var(--line); padding: 8px 0; }
+  .replay .list button { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0; padding: 8px 16px; font-weight: 400; font-size: 13px; color: var(--text-2); }
+  .replay .list button .nn { font: 400 12px var(--mono); color: var(--text-3); padding-top: 1px; }
+  .replay .list button b { display: block; font-weight: 500; color: var(--text); }
+  .replay .list button[aria-current=true] { background: var(--ink-3); }
+  .replay .list .res { margin: 8px 16px 4px; padding: 12px; border-radius: 10px; background: var(--ink-3); font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
+  @media (max-width: 720px) { dialog.replay[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) 34%; width: 100vw; height: 100dvh; border-radius: 0; } .replay .list { border-left: 0; border-top: 1px solid var(--line); } }
   /* an approval is an amber slip: the only amber in the chat besides the lamp */
   .card { align-self: flex-start; width: min(520px, 90%); background: var(--ink-2); border: 1px solid var(--amber-line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .card .k { display: flex; align-items: center; gap: 8px; font: 500 12px var(--mono); color: var(--amber); }
@@ -298,20 +375,23 @@
   .card .q { white-space: pre-wrap; font-size: 15px; }
   .card .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .card .row input { flex: 1; min-width: 120px; }
-  .card .row button.primary { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
+  .card .row button.primary { background: var(--amber-fill); border-color: var(--amber-fill); color: var(--amber-ink); }
   .card .ans { color: var(--text-2); font-size: 13px; }
   .card .relay { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--text-2); }
-  .card .relay .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: none; animation: lamp 1.2s ease-in-out infinite; }
+  .card .relay .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber-fill); flex: none; animation: lamp 1.2s ease-in-out infinite; }
   .card .relay.off .dot, .card .relay.none .dot, .card .relay.unavailable .dot, .card .relay.redacted .dot, .card .relay.expired .dot { background: var(--text-3); animation: none; }
   .card .relay.found { flex-wrap: wrap; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--ink-1); }
   .card .relay .got { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .card .relay .masked { font: 500 20px/1 var(--mono); letter-spacing: .12em; color: var(--text); }
   .card .relay .from { color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
-  .card .relay.found button.primary { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
+  .card .relay.found button.primary { background: var(--amber-fill); border-color: var(--amber-fill); color: var(--amber-ink); }
   .card .or { color: var(--text-3); font-size: 12px; }
   @media (prefers-reduced-motion: reduce) { .card .relay .dot { animation: none; } }
-  .alertcard { align-self: flex-start; max-width: min(560px, 90%); display: flex; gap: 12px; align-items: flex-start; background: var(--ink-2); border: 1px solid var(--amber-line); border-radius: 14px; padding: 12px 16px; font-size: 14px; }
-  .alertcard b { color: var(--amber); font: 500 12px var(--mono); display: block; margin-bottom: 4px; } .alertcard button { margin-top: 8px; }
+  /* a notice from Master about another bot: one calm line, a marigold dot, and the way to it */
+  .alertcard { flex: none; align-self: flex-start; width: min(560px, 92%); display: flex; gap: 10px; align-items: center; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--ink-2); border: 1px solid var(--line-2); font-size: 13px; color: var(--text-2); }
+  .alertcard .dot { width: 8px; height: 8px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 2px var(--amber-fill); flex: none; }
+  .alertcard .atext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .alertcard button { flex: none; font-size: 12px; padding: 6px 10px; color: var(--text); }
   .botnote { align-self: flex-start; max-width: min(640px, 90%); font: 400 12px/1.6 var(--mono); color: var(--text-3); }
   .botnote summary { cursor: pointer; list-style: none; padding: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .botnote summary::-webkit-details-marker { display: none; }
@@ -345,12 +425,12 @@
   .reportcard .links .n { margin-left: auto; font: 400 12px var(--mono); color: var(--text-3); }
   .composer { padding: 8px max(20px, calc((100% - 720px) / 2)) 20px; position: relative; }
   .composer form { display: flex; align-items: flex-end; gap: 8px; background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 14px; padding: 8px; transition: border-color .15s var(--ease); }
-  .composer form:focus-within { border-color: #eef0f550; }
+  .composer form:focus-within { border-color: var(--line-3); }
   .composer textarea { flex: 1; resize: none; border: 0; background: transparent; padding: 8px; max-height: 160px; outline: none; font-size: 15px; line-height: 1.5; }
   .composer .icon { width: 32px; height: 32px; padding: 0; border-radius: 6px; display: grid; place-items: center; flex: none; }
   .composer .icon .ico { width: 16px; height: 16px; }
   .mic .t { display: none; }
-  .composer .icon.mic.rec { width: auto; min-width: 32px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; background: #ef6a7022; color: var(--bad); border: 1px solid #ef6a7066; }
+  .composer .icon.mic.rec { width: auto; min-width: 32px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); }
   .composer .icon.mic.rec .t { display: inline; font: 500 12px var(--mono); line-height: 1; min-width: 2.4em; text-align: left; white-space: nowrap; }
   .mic.busy { opacity: .7; } .mic.busy svg { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -362,33 +442,33 @@
   .chips .chip .pg { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--text); }
   .chips .chip .x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 0; background: #000b; color: #fff; font-size: 14px; line-height: 20px; display: grid; place-items: center; }
   .chips .chip.apk { width: auto; max-width: 180px; padding: 0 28px 0 12px; display: flex; align-items: center; } .chips .chip .apkname { font: 400 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .attmenu { position: absolute; left: max(20px, calc((100% - 720px) / 2)); bottom: 72px; z-index: 25; min-width: 224px; padding: 4px; border-radius: 10px; background: var(--ink-2); border: 1px solid var(--line-2); box-shadow: 0 12px 32px #000a; display: flex; flex-direction: column; }
+  .attmenu { position: absolute; left: max(20px, calc((100% - 720px) / 2)); bottom: 72px; z-index: 25; min-width: 224px; padding: 4px; border-radius: 10px; background: var(--ink-2); border: 1px solid var(--line-2); box-shadow: var(--shadow); display: flex; flex-direction: column; }
   .attmenu button { text-align: left; background: transparent; border: 0; border-radius: 6px; padding: 8px 12px; color: var(--text); font-weight: 400; }
   .attmenu button:hover, .attmenu button:focus-visible { background: var(--ink-3); }
   main.dropping { position: relative; }
-  main.dropping::after { content: "Drop pictures to attach them"; position: absolute; inset: 12px; z-index: 30; display: grid; place-items: center; border: 1px dashed var(--text-2); border-radius: 14px; background: #0b0d14e6; color: var(--text); font-weight: 500; pointer-events: none; }
+  main.dropping::after { content: "Drop pictures to attach them"; position: absolute; inset: 12px; z-index: 30; display: grid; place-items: center; border: 1px dashed var(--text-2); border-radius: 14px; background: color-mix(in srgb, var(--ink-1) 90%, transparent); color: var(--text); font-weight: 500; pointer-events: none; }
   @media (max-width: 420px) { .pics img { width: 104px; height: 104px; } }
 
   /* the sidebar: a close button, a big round avatar and the name, pill tabs, then one large rounded card */
   .panel { position: relative; background: var(--ink-0); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-  .panel-close { position: absolute; top: 16px; right: 16px; z-index: 2; width: 40px; height: 40px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; background: var(--ink-2); border: 1px solid var(--line-2); color: var(--text-2); }
+  .panel-close { position: absolute; top: 14px; right: 14px; z-index: 2; width: 32px; height: 32px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; background: var(--ink-2); border: 1px solid var(--line-2); color: var(--text-2); }
   .panel-close:hover:not(:disabled) { background: var(--ink-3); color: var(--text); border-color: var(--line-2); }
-  .panelwho { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 56px 20px 0; text-align: center; }
-  .panelwho .nm { font-size: 20px; font-weight: 400; line-height: 1.2; }
+  .panelwho { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: center; padding: 14px 60px 0 20px; text-align: left; }
+  .panelwho .nm { font-size: 15px; font-weight: 500; line-height: 1.25; align-self: end; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .editable { cursor: text; border-radius: 8px; transition: background .12s; }
   .editable:hover { background: var(--ink-2); box-shadow: 0 0 0 4px var(--ink-2); }
   .editable:focus-visible { outline: 2px solid var(--text-3); outline-offset: 3px; }
   .editable.editing { background: none; box-shadow: none; cursor: auto; }
   .inline-edit { font: inherit; color: var(--text); background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 2px 8px; width: 100%; min-width: 120px; max-width: 320px; text-align: inherit; line-height: inherit; resize: vertical; }
   textarea.inline-edit { max-width: 100%; padding: 8px 10px; line-height: 1.5; font-size: 14px; }
-  .panelwho .kindline { font: 400 12px var(--mono); color: var(--text-3); margin-top: -6px; }
-  .av.xl { width: 64px; height: 64px; border-radius: 50%; font-size: 26px; } .av.xl .ico { width: 28px; height: 28px; }
-  .tabs { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; padding: 20px 20px 16px; }
-  .tabs button { background: transparent; border: 0; border-radius: 999px; color: var(--text-2); padding: 8px 16px; font-weight: 400; }
+  .panelwho .kindline { font: 400 12px var(--mono); color: var(--text-3); align-self: start; }
+  .av.xl { width: 40px; height: 40px; border-radius: 50%; font-size: 16px; grid-row: span 2; } .av.xl .ico { width: 18px; height: 18px; }
+  .tabs { display: flex; gap: 2px; margin: 14px 20px 16px; padding: 3px; background: var(--ink-3); border-radius: 10px; }
+  .tabs button { flex: 1; background: transparent; border: 0; border-radius: 8px; color: var(--text-2); padding: 6px 8px; font-weight: 400; font-size: 13px; }
   .tabs button:hover:not(:disabled) { background: transparent; color: var(--text); }
-  .tabs button.on { background: var(--ink-3); color: var(--text); }
+  .tabs button.on { background: var(--ink-2); color: var(--text); font-weight: 500; box-shadow: 0 1px 2px #1a1c2114, 0 0 0 1px var(--line); }
   .tab { flex: none; padding: 0 20px 28px; }
-  .pcard, .mcard { background: var(--ink-2); border-radius: 24px; padding: 20px; }
+  .pcard, .mcard { background: var(--ink-2); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
   .mcard { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
   .mcard.live { padding: 16px; }
   .mnote { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 24px 8px; }
@@ -431,7 +511,7 @@
   .phonecard svg { width: 32px; height: 32px; fill: none; stroke: var(--text-3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .phonecard .ttl { font-weight: 500; } .phonecard .sub { color: var(--text-2); font-size: 13px; max-width: 260px; } .phonecard .err { color: var(--bad); font-size: 13px; max-width: 260px; }
   .phonecard .prog { width: 180px; height: 4px; border-radius: 4px; background: var(--ink-3); overflow: hidden; }
-  .phonecard .prog b { display: block; height: 100%; background: var(--amber); border-radius: 4px; }
+  .phonecard .prog b { display: block; height: 100%; background: var(--amber-fill); border-radius: 4px; }
   .phonecard .prog.ind b { width: 35%; animation: slide 1.4s ease-in-out infinite; } @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
   .sleepnote { color: var(--text-3); font-size: 12px; display: flex; align-items: center; gap: 8px; } .sleepnote button { padding: 4px 8px; font-size: 12px; }
 
@@ -448,11 +528,11 @@
   .tap { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: #ffffff55; border: 2px solid #fff; pointer-events: none; animation: tap .45s ease-out forwards; }
   .tap.long { background: #f0a43a66; border-color: var(--amber); }
   @keyframes tap { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
-  .dock { display: flex; align-items: center; gap: 12px; background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 14px; padding: 8px 12px; width: min(780px, 94vw); flex-wrap: wrap; box-shadow: 0 12px 32px #0008; }
+  .dock { display: flex; align-items: center; gap: 12px; background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 14px; padding: 8px 12px; width: min(780px, 94vw); flex-wrap: wrap; box-shadow: var(--shadow); }
   .dock .status { display: flex; align-items: center; gap: 8px; font: 500 12px var(--mono); white-space: nowrap; padding: 0 4px; background: transparent; border: 0; max-width: none; color: var(--text); }
   .dock .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
   .dock .status.live i { background: transparent; box-shadow: inset 0 0 0 2px var(--amber); }
-  .dock .status.busy i { background: var(--amber); animation: lamp 2s var(--ease) infinite; }
+  .dock .status.busy i { background: var(--amber-fill); animation: lamp 2s var(--ease) infinite; }
   .dock .grp { display: flex; gap: 4px; background: var(--ink-0); border-radius: 12px; padding: 4px; }
   .dock .ib { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); display: grid; place-items: center; }
   .dock .ib:hover:not(:disabled) { background: var(--ink-3); color: var(--text); border-color: transparent; }
@@ -471,15 +551,15 @@
   @media (max-width: 1100px) {
     .app { grid-template-columns: 248px minmax(0, 1fr); }
     .panel { display: none; }
-    .app.show-panel .panel { display: flex; position: fixed; right: 0; top: 0; bottom: 0; width: min(480px, 94vw); z-index: 20; box-shadow: -12px 0 40px #000a; }
-    .app.show-panel .scrim { display: block; position: fixed; inset: 0; background: #0009; z-index: 15; }
+    .app.show-panel .panel { display: flex; position: fixed; right: 0; top: 0; bottom: 0; width: min(480px, 94vw); z-index: 20; box-shadow: var(--shadow); }
+    .app.show-panel .scrim { display: block; position: fixed; inset: 0; background: var(--scrim); z-index: 15; }
   }
   @media (max-width: 720px) {
     .app { grid-template-columns: minmax(0, 1fr); }
     .side { display: none; }
-    .app.show-side .side { display: flex; position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 88vw); z-index: 20; box-shadow: 12px 0 40px #000a; }
+    .app.show-side .side { display: flex; position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 88vw); z-index: 20; box-shadow: var(--shadow); }
     .menu-btn { display: inline-grid !important; place-items: center; }
-    .app.show-side .scrim, .app.show-panel .scrim { display: block; position: fixed; inset: 0; background: #0009; z-index: 15; }
+    .app.show-side .scrim, .app.show-panel .scrim { display: block; position: fixed; inset: 0; background: var(--scrim); z-index: 15; }
     .app.show-side .drawer-close { display: inline-grid; place-items: center; }
     .chat header { padding: 8px 12px; } .feed { padding: 16px 16px 8px; } .composer { padding: 8px 12px 12px; } .attmenu { left: 12px; }
   }
@@ -511,6 +591,7 @@
       <div class="who" id="who">
         <div class="av owner" aria-hidden="true">O</div>
         <div class="whotxt"><div class="name">Owner</div><div class="chip" id="phoneChip" role="status"><i></i><span>Phone</span></div></div>
+        <button type="button" class="ghost themebtn" id="themeBtn"></button>
       </div>
       <input id="token" type="password" placeholder="Token" style="display:none;width:100%" aria-label="Access token">
     </footer>
@@ -977,14 +1058,16 @@ function msgSig(m) {
 function msgNodes(m) {
   const out = [];
   if (m.kind === "status") out.push(statusLine(m));
+  else if (m.kind === "task") out.push(taskCard(m));
   else if (m.kind === "action_item") out.push(card(m));
   else if (m.kind === "bot_note") { const d = el("details", "botnote"), sm = el("summary", "", m.content.split("\n")[0]); d.append(sm, el("div", "full", m.content)); out.push(d); }
   else if (m.kind === "report") out.push(reportCard(m));
   else if (m.kind === "image") out.push(aiImageCard(m));
   else if (m.kind === "alert") {
-    const c = el("div", "alertcard"), body = el("div"); body.append(el("b", "", "Needs attention"), el("div", "", m.content));
-    if (m.meta && m.meta.bot_id) { const go = el("button", "", "Open " + (m.meta.bot || "bot")); go.onclick = () => selectBot(m.meta.bot_id); body.append(go); }
-    c.append(body); out.push(c);
+    const c = el("div", "alertcard"), dot = el("span", "dot"), body = el("div", "atext", m.content); c.setAttribute("role", "note");
+    c.append(dot, body);
+    if (m.meta && m.meta.bot_id) { const go = el("button", "ghost", "Open " + (m.meta.bot || "bot")); go.type = "button"; go.onclick = () => selectBot(m.meta.bot_id); c.append(go); }
+    out.push(c);
   }
   else {
     const atts = ((m.meta && m.meta.attachments) || []).filter(a => a.kind !== "apk"), apks = ((m.meta && m.meta.attachments) || []).filter(a => a.kind === "apk");
@@ -1043,11 +1126,93 @@ function emptyState() {
 }
 function dots() { const d = el("span", "dots"); d.append(el("b"), el("b"), el("b")); return d; }
 function laneLabel(jobId) { const k = S.jobDevice.has(jobId) ? S.jobDevice.get(jobId) : laneKey(S.bot), d = S.bench.get(k); return d ? d.p.lane : ""; }
+// ---------- phone tasks: the step timeline ----------
+const STEP_ICO = {
+  tap: '<circle cx="8" cy="8" r="2"/><path d="M8 2.5v1.5M8 12v1.5M2.5 8H4M12 8h1.5"/>', type: '<rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4 7h.01M6.5 7h.01M9 7h.01M11.5 7h.01M5 9.5h6"/>',
+  swipe: '<path d="M3 8h10M10 5l3 3-3 3"/>', scroll: '<path d="M8 3v10M5 10l3 3 3-3"/>', key: '<path d="M10 4L6 8l4 4"/>',
+  open_app: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
+  open_url: '<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.6 1.6 1.6 9.4 0 11M8 2.5c-1.6 1.6-1.6 9.4 0 11"/>', open_settings: '<circle cx="8" cy="8" r="2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6L5 5M11 11l1.4 1.4M3.6 12.4L5 11M11 5l1.4-1.4"/>',
+  wait: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>', done: '<path d="M3.5 8.5l3 3 6-7"/>', ask: '<path d="M6 6a2 2 0 113 1.7c-.6.4-1 .8-1 1.6M8 11.5h.01"/><circle cx="8" cy="8" r="6"/>',
+  other: '<circle cx="8" cy="8" r="1"/><circle cx="4" cy="8" r="1"/><circle cx="12" cy="8" r="1"/>',
+};
+const STEP_VERB = { tap: "Tap", type: "Type", swipe: "Swipe", scroll: "Scroll", key: "Press", open_app: "Open app", open_url: "Open", open_settings: "Open Settings", intent: "Use",
+  wait: "Wait", done: "Finish", need_info: "Ask you", ask: "Ask you", handoff: "Hand over to you", request_otp: "Wait for a code", type_secret: "Enter a saved secret", rotate: "Rotate",
+  capture: "Note what is on screen", verdict: "Decide", back: "Go back" };
+function stepIcon(type) {
+  const k = STEP_ICO[type] ? type : /^(need_info|ask|handoff|request_otp)$/.test(type) ? "ask" : type === "intent" ? "open_app" : type === "type_secret" ? "type" : "other";
+  const i = el("span", "si"); i.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${STEP_ICO[k]}</svg>`; return i;
+}
+const secs = (s) => s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, "0")} s`;
+function stepRow(st, now) {
+  const li = el("li", now ? "now" : ""), w = el("span", "sw"), what = el("b", "", STEP_VERB[st.type] || (st.type || "Step").replace(/_/g, " "));
+  w.append(what); if (st.target) w.append(document.createTextNode(` ${st.type === "tap" ? "“" + st.target + "”" : st.target}`));
+  if (st.check) { const f = el("span", "flag " + st.check, st.check === "re-aimed" ? "Re-aimed" : st.check === "skipped" ? "Screen changed, looked again" : "Error"); w.append(f); }
+  if (st.thought) { const y = el("span", "why", st.thought); y.title = st.thought; w.append(y); }
+  li.append(stepIcon(st.type), w, el("span", "st", st.t != null ? secs(st.t) : "")); return li;
+}
+function stepList(steps, total, liveLast) {
+  const ol = el("ol"), shown = steps || [];
+  if (total > shown.length) ol.append(el("div", "earliest", `${total - shown.length} earlier steps (Replay shows all)`));
+  shown.forEach((st, i) => ol.append(stepRow(st, liveLast && i === shown.length - 1)));
+  return ol;
+}
 function statusLine(m) {
-  const s = el("div", "status"), jid = m.meta && m.meta.job_id; if (jid) s.dataset.job = jid;
-  s.append(el("span", "lamp on"), el("span", "", m.content)); const lane = jid ? laneLabel(jid) : ""; if (lane) s.append(el("span", "lane", "\u2192 " + lane));
-  const stop = el("button", "ghost", "Stop"); stop.onclick = () => api(`/api/jobs/${m.meta.job_id}/cancel`, {}).catch(e => toast(e.message));
-  s.append(stop); return s;
+  const meta = m.meta || {}, jid = meta.job_id, steps = meta.steps || [];
+  if (!steps.length) {  // queued, waking the phone, waiting for you: one quiet line
+    const s = el("div", "status"); if (jid) s.dataset.job = jid;
+    s.append(el("span", "lamp on"), el("span", "", m.content)); const lane = jid ? laneLabel(jid) : ""; if (lane) s.append(el("span", "lane", "→ " + lane));
+    if (jid) { const stop = el("button", "ghost", "Stop"); stop.onclick = () => api(`/api/jobs/${jid}/cancel`, {}).catch(e => toast(e.message)); s.append(stop); }
+    return s;
+  }
+  const c = el("div", "task live"); c.dataset.job = jid;
+  const h = el("div", "th"), lane = laneLabel(jid), meta2 = el("span", "meta");
+  meta2.dataset.since = meta.started || ""; meta2.textContent = `${meta.step_count || steps.length} steps` + (meta.started ? " · " + secs(Date.now() / 1000 - meta.started) : "");
+  h.append(el("span", "lamp on"), el("span", "tt", lane ? `Working on ${lane}` : "Working on the phone"), meta2);
+  const stop = el("button", "ghost", "Stop"); stop.onclick = () => api(`/api/jobs/${jid}/cancel`, {}).catch(e => toast(e.message)); h.append(stop);
+  c.append(h, stepList(steps.slice(-6), meta.step_count || steps.length, true)); return c;
+}
+setInterval(() => { for (const n of document.querySelectorAll(".task.live .meta[data-since]")) { const t = +n.dataset.since; if (t) n.textContent = n.textContent.replace(/ · .*$|$/, " · " + secs(Date.now() / 1000 - t)); } }, 1000);
+function taskCard(m) {
+  const meta = m.meta || {}, st = meta.status || "done", cls = st === "done" ? "done" : st === "cancelled" ? "stopped" : st === "parked" ? "paused" : "fail";
+  const c = el("div", "task " + cls), d = el("details"), sm = el("summary", "th"), mark = el("span", "mark");
+  mark.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${cls === "done" ? '<path d="M3.5 8.5l3 3 6-7"/>' : cls === "fail" ? '<path d="M5 5l6 6M11 5l-6 6"/>' : '<path d="M5 8h6"/>'}</svg>`;
+  const chev = el("span"); chev.innerHTML = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 4l4 4-4 4"/></svg>';
+  const took = meta.started && meta.ended ? " · " + secs(meta.ended - meta.started) : "";
+  sm.append(mark, el("span", "tt", meta.goal || m.content));
+  const ck = meta.check;
+  if (ck && ck.verdict !== "unclear") { const b = el("span", "ck " + ck.verdict, ck.verdict === "confirmed" ? "Checked" : "Not confirmed"); b.title = "Final screen: " + (ck.why || ""); sm.append(b); }
+  sm.append(el("span", "meta", `${meta.step_count || (meta.steps || []).length} steps${took}`));
+  const rp = el("button", "ghost", "Replay"); rp.type = "button"; rp.onclick = (e) => { e.preventDefault(); openReplay(meta.job_id); };
+  sm.append(rp, chev.firstChild); d.append(sm, stepList(meta.steps || [], meta.step_count || 0, false));
+  if (ck && ck.why) { const l = el("div", "ckline"); l.append(el("b", "", ck.verdict === "confirmed" ? "Checked on the final screen: " : ck.verdict === "contradicted" ? "Not confirmed on the final screen: " : "The final screen could not confirm it: "), document.createTextNode(ck.why)); d.append(l); }
+  c.append(d); return c;
+}
+async function openReplay(jobId) {
+  let data; try { data = await api(`/api/jobs/${jobId}/steps`); } catch (e) { toast(e.message); return; }
+  const steps = data.steps.filter(x => x.image); if (!steps.length) { toast("This task has no recorded screens."); return; }
+  const dlg = el("dialog", "replay"), head = el("div", "rh"), close = el("button", "ghost", ""); close.setAttribute("aria-label", "Close the replay");
+  close.innerHTML = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  head.append(el("h3", "", data.goal), close);
+  const stage = el("div", "stage"), shot = el("div", "shot"), img = el("img"), ctl = el("div", "ctl"), pos = el("span", "pos"); img.alt = "";
+  const btn = (label, path) => { const b = el("button", "", ""); b.type = "button"; b.setAttribute("aria-label", label); b.title = label; b.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`; return b; };
+  const prev = btn("Previous step", '<path d="M10 4L6 8l4 4"/>'), play = btn("Play", '<path d="M5 3.5l7 4.5-7 4.5z"/>'), next = btn("Next step", '<path d="M6 4l4 4-4 4"/>');
+  ctl.append(prev, pos, play, next); shot.append(img); stage.append(shot, ctl);
+  const list = el("div", "list"); list.setAttribute("role", "list");
+  const rows = steps.map((x, i) => { const b = el("button"); b.type = "button"; b.append(el("span", "nn", String(x.n)), (() => { const t = el("span"); t.append(el("b", "", STEP_VERB[x.type] || x.type || "Step"), document.createTextNode(x.thought || "")); return t; })()); b.onclick = () => show(i); list.append(b); return b; });
+  if (data.result) list.append(el("div", "res", data.result));
+  let i = 0, timer = null;
+  function show(k) {
+    i = Math.max(0, Math.min(steps.length - 1, k)); img.src = `/api/jobs/${jobId}/steps/${steps[i].n}.png` + (token ? "?" + tq() : "");
+    pos.textContent = `${i + 1} / ${steps.length}`; rows.forEach((r, j) => r.setAttribute("aria-current", j === i ? "true" : "false")); rows[i].scrollIntoView({ block: "nearest" });
+    prev.disabled = i === 0; next.disabled = i === steps.length - 1;
+  }
+  function stopPlay() { clearInterval(timer); timer = null; play.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5l7 4.5-7 4.5z"/></svg>'; play.setAttribute("aria-label", "Play"); }
+  play.onclick = () => { if (timer) return stopPlay(); if (i === steps.length - 1) show(0); play.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>'; play.setAttribute("aria-label", "Pause");
+    timer = setInterval(() => { if (i >= steps.length - 1) stopPlay(); else show(i + 1); }, 1400); };
+  prev.onclick = () => { stopPlay(); show(i - 1); }; next.onclick = () => { stopPlay(); show(i + 1); };
+  dlg.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") { stopPlay(); show(i - 1); } else if (e.key === "ArrowRight") { stopPlay(); show(i + 1); } else if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); play.onclick(); } });
+  const done = () => { stopPlay(); dlg.close(); dlg.remove(); }; close.onclick = done; dlg.addEventListener("close", () => { stopPlay(); dlg.remove(); });
+  dlg.append(head, stage, list); document.body.append(dlg); dlg.showModal(); show(0); next.focus();
 }
 
 // ---------- action cards ----------
@@ -2094,6 +2259,24 @@ $("connBtn").onclick = openConnectors;
 setInterval(() => { if (!document.hidden && CONN.dlg && CONN.dlg.open && CONN.tab === "agents" && CONN.view === "dir" && !AGT.askRemove && !AGT.askRotate) refreshAgents(); }, 5000);  // task states move on their own
 refreshConnectors();
 loadBots(); pollMobile(); setInterval(loadBots, 6000);
+</script>
+<script>
+// Theme: follow the computer, or the owner's pick (kept in this browser). The early script in <head> applies it before the first paint.
+(() => {
+  const btn = document.getElementById("themeBtn"), order = ["system", "light", "dark"];
+  const icons = { system: '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11" /><path d="M8 2.5a5.5 5.5 0 010 11z" fill="currentColor" stroke="none"/>',
+    light: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
+    dark: '<path d="M13 9.6A5.5 5.5 0 016.4 3a5.5 5.5 0 106.6 6.6z"/>' };
+  const names = { system: "follows this computer", light: "light", dark: "dark" };
+  const cur = () => { try { return localStorage.getItem("theme") || "system"; } catch (e) { return "system"; } };
+  function show(t) {
+    if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    btn.innerHTML = `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${icons[t]}</svg>`;
+    btn.title = btn.ariaLabel = `Theme: ${names[t]}. Click to change`;
+  }
+  btn.onclick = () => { const t = order[(order.indexOf(cur()) + 1) % 3]; try { t === "system" ? localStorage.removeItem("theme") : localStorage.setItem("theme", t); } catch (e) {} show(t); };
+  show(cur());
+})();
 </script>
 <script src="/vendor/qrcode.js"></script>
 <script src="/connect.js"></script>

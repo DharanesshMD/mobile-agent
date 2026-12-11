@@ -164,3 +164,33 @@ Measured with `footprint`: emulator 2.46 GB / 15-20% idle CPU / 4.3 GB disk; Lin
 ### Review
 - Full suite: 954 tests OK. Server image built on the Mac for linux/amd64 with stand-ins for the two phone stages (no SDK terms accepted on the owner's behalf; Mac disk 23 GB free): QEMU 10.0.13 + OVMF 4M present, runs as uid 10001, refuses without KVM (exit 1, message names the fix), ALLOW_NO_KVM=1 serves the web app, API 401 without token, Setup shows the server wording.
 - Not verified here: the real android-sdk and lineage stages (downloads + licence), booting either phone under KVM, HTTPS via Caddy with a real domain. Those are the server run.
+
+## Artemis comparison + UI redesign (started 2026-12-11, paused at usage limit)
+Request: study github.com/google/artemis, take what is worth taking, make our app better than it, redesign the UI to a simple, top-tier product UI.
+Artemis (Apache-2.0, ~18.9k stars, Python): natural-language Android automation aimed at testing + everyday tasks.
+- Two run profiles: **Flash** (one model, observe-act loop, ~3-5 s/step, compressed history, `search_history`/`replay_steps`, `click_sequence` for transient UI)
+  and **Pro** (Planner keeps a living Markdown plan with milestones and verify/assert items; Operator acts; pre-action **Safety Net** (XML first, pixel fallback);
+  failed action = "execution incident" kept in context until recovered; read-only **Checker** verifies checkpoints + final review; `--verification-level off|final|checkpoints|strict`).
+- Targeting: element index first, then coordinates, then visual locating.
+- Surfaces: web console (`artemis ui`: view switcher Home/Workspace, model + video replay, live agent stream with target coordinates, prompt dock, task queue dashboard),
+  MCP server for Claude Code/Cursor/Codex etc. with logcat + screenshots, CLI (`artemis run`, `doctor`, `status`), Python SDK with Pydantic outputs.
+- On-device accessibility helper (auto-installed, falls back to UIAutomator2 and says so). Session video recording + `video_analyzer`.
+- Claims 99%+ on AndroidWorld. Roadmap: Android Studio plugin, iOS, on-device VLMs, duplex voice.
+- Local clone for reading (not run): scratchpad ref/artemis (may be cleared; re-clone with `git clone --depth 1 https://github.com/google/artemis.git`).
+Done (plan approved 2026-12-11; owner chose light+dark following the system, all four features, main user = busy everyday people, keep the name):
+- [x] Studied Artemis UI (Angular console: Home/Workspace, live agent stream, task queue, replay) and agents (validator Safety Net XML+pixel, checker, planner).
+- [x] PRODUCT.md written (design skill's product record).
+- [x] Design system: light/dark tokens (follows the system; System/Light/Dark switch on the owner row), hard-coded colors replaced, AA contrast checked.
+- [x] Live step timeline (jobs.py `_emit` -> status message `meta.steps`; finished task becomes kind "task" with Replay); `/api/jobs/{id}/steps` and step pictures (path-checked).
+- [x] Tap safety check (loop.py `tap_check`, graph.py `act`): re-aim a moved target, skip a vanished one; `TAP_CHECK=off`.
+- [x] Checked result (agent/checker.py): one look at a fresh final screenshot; badge Checked / Not confirmed; contradiction noted in the result; `RESULT_CHECK=off`.
+- [x] MCP server (agent/mcp_server.py, stdio) + `POST/GET /api/tasks`; "Coding assistant" bot; Setup shows the install command; README section.
+- [x] UI: compact phone pane header + segmented tabs, calm one-line notices instead of "Needs attention" boxes, 16 px card radius.
+- [x] Found while testing: the "battery" Settings shortcut opened Battery Saver on every phone (now POWER_USAGE_SUMMARY, "battery_saver" kept).
+
+### Review
+- Live (LineageOS): web task "screen timeout" 5 steps / 18 s with timeline + Replay; two MCP tasks: "Android version" done in 7 s ($~0.03), "battery percentage" failed by circling (the Battery Saver bug above; the VM has no battery page).
+- Result check first said "could not confirm" because the last recorded screenshot was stale: on the LineageOS VM a screenshot right after a screen switch can return the previous frame (step01.png == step02.png byte for byte). The check now uses a fresh screenshot.
+- Stale frame fixed (2026-12-11): not a stuck screenshot but an early settle. The VM takes 1 to 2 s to start drawing a new screen; `loop.settle` returned on two matching OLD frames. Now, after an action that brings a new screen (NAVIGATES), it compares with the screen the action was chosen on and waits until that changed and held still, or stayed unchanged for SETTLE_QUIET (1.2 s). Live: Sound -> Display, step pictures differ, settle 1.37 s, check "confirmed". Tests: tests/test_settle.py; 976 passing.
+- Not done from the plan: Details/Library/Vault were not moved into a separate sheet (kept as the pane's tabs, now a compact segmented control); no "Needs you" inbox in the sidebar (notices restyled instead).
+- Design detector (degraded mode): flags Geist as overused (kept on purpose, bundled brand font) and empty img src (filled by script).
