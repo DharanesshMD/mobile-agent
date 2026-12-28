@@ -2,6 +2,9 @@
   <img src="docs/img/banner.jpg" alt="Mobile Agent: an assistant with its own Android phones" width="100%">
 </p>
 
+> **This is the public beta of Duta, as of 11 December 2026.** It still has the project's first name, Mobile Agent, and stays available as it is.
+> The current version is developed privately. It solved 348 of 348 AndroidWorld tasks on the first try, in three full runs. We measured this ourselves, and Duta had practised on the same tasks with other data: [results and method](https://dharanesshmd.github.io/duta-benchmarks/).
+
 <h3 align="center">It picks the phone that can do the job, finds another way when one fails, and protects you from itself.</h3>
 
 <p align="center">
