@@ -35,7 +35,7 @@
 
 You talk to a chat (text, microphone, or a picture you paste or drop). The orchestrator (Muse Spark) answers, remembers, and decides when a task needs a phone.
 Phone work runs in the background on a queue; the phone worker (Muse Wonder) reads the screen and taps, types and scrolls until the goal is met and checked.
-It asks before it sends, pays or installs, never sees your passwords, and messages you first when a routine finds something.
+It is instructed to ask before it sends, pays or installs, never sees your passwords, and messages you first when a routine finds something.
 
 Three kinds of phone sit behind one interface:
 
@@ -106,7 +106,7 @@ Details: [docs/design-v2.md](docs/design-v2.md), [docs/phone-client.md](docs/pho
 
 | Rule | How it is enforced |
 |---|---|
-| Ask before sending, paying, installing | Approval and confirm cards in the chat; the worker stops until you answer |
+| Ask before sending, paying, installing | An instruction to the model, not a block in the code. When it asks, a card appears in the chat and the worker stops until you answer |
 | It never sees your secrets | AES-GCM vault; the model only knows labels; typed into the phone only after you approve each use, never logged or echoed |
 | It never plays games that ban bots | Code-enforced guard on every phone: taps, swipes, typing and saved secrets are refused in Supercell and Niantic apps, and in a browser on a cloud-gaming page for them. Opening, installing and describing the screen stay allowed. See [docs/game-safety.md](docs/game-safety.md) |
 | Text in a picture or web page is data, not orders | Prompt rule plus tests; pictures are stripped of metadata and resized before they leave your machine |

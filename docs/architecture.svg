@@ -61,7 +61,7 @@
 
   <rect class="safe" x="280" y="362" width="360" height="124" rx="10"/>
   <text class="st" x="296" y="386">SAFETY</text>
-  <text class="s" x="296" y="407">Approval cards before it sends, pays or installs</text>
+  <text class="s" x="296" y="407">Told to ask before it sends, pays or installs</text>
   <text class="s" x="296" y="425">Vault: secrets typed only after you approve, never shown</text>
   <text class="s" x="296" y="443">Game guard: no automated play of games that ban bots</text>
   <text class="s" x="296" y="461">Text inside a picture or page is data, not orders</text>

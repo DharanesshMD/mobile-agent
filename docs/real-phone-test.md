@@ -106,7 +106,7 @@ Do not touch the screen while it works (a touch can change what it sees). To sto
 
 ## Safety note
 The agent acts on the **real screen** of your phone and taps what the task says. Stay near it, keep Stop within reach, and use a phone you control and low-risk tasks. It will not play Supercell or Niantic games and
-it asks before sending or paying, but it is a debug build: treat it like a developer tool.
+it is instructed to ask before sending or paying, but it is a debug build: treat it like a developer tool.
 
 ## Undo everything afterwards
 ```bash
